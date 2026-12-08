@@ -38,6 +38,13 @@ SECRETS = [r"eyJ[A-Za-z0-9_-]{20,}", r"sk_(?:live|test)_[A-Za-z0-9]{8,}", r"AKIA
 HEAD = ["ID", "Fakta", "Nilai", "Sumber", "Diakses"]
 
 
+def rel(p, root):
+    try:
+        return str(pathlib.Path(p).relative_to(root))
+    except ValueError:
+        return str(p)
+
+
 def read(p):
     return pathlib.Path(p).read_text(encoding="utf-8").replace("\r\n", "\n")
 
@@ -150,6 +157,8 @@ def fact_rows(errs, where, body, asof=None, maxage=None):
             continue
         if not text or not val:
             E(errs, "FAKTA", where, f"{fid}: fact text and value required")
+        if re.search(r"\d{1,3}(?:[,.]\d{3})+(?!\d)", val):
+            E(errs, "FAKTA", where, f"{fid}: write numbers as plain digits without separators")
         verified = src.startswith("https://")
         if verified:
             d = pdate(acc)
@@ -227,11 +236,11 @@ def check_repo(root, errs):
             path, _, anchor = tgt.partition("#")
             dest = (f.parent / path) if path else f
             if not dest.exists():
-                E(errs, "REPO", str(f.relative_to(root)), f"broken link {tgt}")
+                E(errs, "REPO", rel(f, root), f"broken link {tgt}")
             elif anchor and dest.suffix == ".md":
                 heads = [slug_of(h) for h in re.findall(r"^#+ (.+)$", read(dest), re.M)]
                 if anchor not in heads:
-                    E(errs, "REPO", str(f.relative_to(root)), f"broken anchor {tgt}")
+                    E(errs, "REPO", rel(f, root), f"broken anchor {tgt}")
     check_catalog(root, errs)
 
 
@@ -255,7 +264,7 @@ def ids_in(cell):
 
 def check_app(root, d, defaults, errs, asof=None):
     slug = d.name
-    w = str(d.relative_to(root))
+    w = rel(d, root)
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug):
         E(errs, "ID", w, "folder name must be a lowercase slug")
     bp = d / "BRIEF.md"
@@ -322,8 +331,9 @@ def check_app(root, d, defaults, errs, asof=None):
                 E(errs, "KEP", ws, "K3 must say 'rilis disetujui' and be by operator")
         if rilis and done != set(STAGES):
             E(errs, "TAHAP", ws, "status rilis requires A0..A8 all done")
-        if "K1" in kid and mode and kid["K1"][0][2] == "auto" and eff("mode") != "auto":
-            E(errs, "KEP", ws, "K1 decided by auto while mode is checkpoint")
+        for k in ("K1", "K2"):
+            if k in kid and kid[k][0][2] == "auto" and eff("mode") != "auto":
+                E(errs, "KEP", ws, f"{k} decided by auto while mode is checkpoint")
 
     def need(stage, fname):
         if (stage in done or rilis) and not (d / fname).exists():
@@ -367,6 +377,8 @@ def check_app(root, d, defaults, errs, asof=None):
         if "A2" in done or rilis:
             if not comps or not cap or not risk or not clean(s2.get("Alasan", "")):
                 E(errs, "TAHAP", wk, "A2 done requires Komponen, Kapasitas, Risiko, and Alasan")
+        if ("A2" in done or rilis) and comps and not any(c[0] in ("frontend", "runtime") for c in comps):
+            E(errs, "LAPISAN", wk, "Komponen needs at least one frontend or runtime component")
         for r in comps:
             lay, name, peran, plan, fk, ctl, usd = r
             where = f"{wk} {name}"
@@ -389,6 +401,12 @@ def check_app(root, d, defaults, errs, asof=None):
                     E(errs, "FAKTA", where, f"cites unverified fact {fid}")
             if plan in ("gratis", "berbayar") and not refs:
                 E(errs, "KOMPONEN", where, "a hosted component must cite at least one fact")
+            if plan == "mandiri" and lay in ("runtime", "data", "cache", "storage", "queue") and not refs:
+                E(errs, "KOMPONEN", where, "self-run infrastructure must cite a fact showing where it runs and its limits")
+            if plan in ("gratis", "mandiri") and u != 0:
+                E(errs, "BIAYA", where, f"plan {plan} must have USD/bln = 0")
+            if plan == "berbayar" and u <= 0:
+                E(errs, "BIAYA", where, "paid plan needs a USD/bln estimate above 0")
             if mode == "zero":
                 if u != 0:
                     E(errs, "BIAYA", where, "cost-mode zero requires USD/bln = 0")
@@ -402,7 +420,7 @@ def check_app(root, d, defaults, errs, asof=None):
             E(errs, "BIAYA", wk, f"monthly estimate {mon} exceeds budget {0 if mode == 'zero' else budget}")
         for lay, name in fixed:
             if "A2" in done or rilis or comps:
-                if not any(c[0] == lay and name in c[1].lower() for c in comps):
+                if not any(c[0] == lay and re.search(r"(?<![a-z0-9])" + re.escape(name) + r"(?![a-z0-9])", c[1].lower()) for c in comps):
                     E(errs, "DITETAPKAN", wk, f"operator-fixed {lay}: {name} missing from Komponen")
         for r in cap:
             metrik, pk, bt, unit, fk = r
@@ -510,7 +528,7 @@ def check_app(root, d, defaults, errs, asof=None):
         names = [c[1].lower() for c in comps]
         for r in env:
             lg, plat, cmd, src, acc = r
-            ok_plat = any(plat.lower() in n or n in plat.lower() for n in names) if names else True
+            ok_plat = plat.lower() in names if names else True
             if lg not in ENVS or not plat or not cmd or not ok_plat:
                 E(errs, "DEPLOY", wd, f"row {lg}/{plat}: environment in {sorted(ENVS)}, command, and a platform from Komponen required")
             if src.startswith("https://"):
@@ -563,14 +581,18 @@ def check_app(root, d, defaults, errs, asof=None):
 
     # secrets scan
     for f in sorted(d.rglob("*")):
-        if f.is_file() and f.suffix in (".md", ".txt", ".json", ".jsonc", ".toml", ".env", ".ts", ".js", ".sql", ".yml", ".yaml"):
-            for i, line in enumerate(read(f).splitlines(), 1):
+        if f.is_file() and f.stat().st_size < 1_000_000:
+            try:
+                text = f.read_text(encoding="utf-8")
+            except (UnicodeDecodeError, OSError):
+                continue
+            for i, line in enumerate(text.splitlines(), 1):
                 if any(re.search(p, line) for p in SECRETS):
-                    E(errs, "SECRET", f"{f.relative_to(root)}:{i}", "possible secret value; store only names")
+                    E(errs, "SECRET", f"{rel(f, root)}:{i}", "possible secret value; store only names")
     for f in sorted(d.rglob("*.md")):
         if f.name not in ("BRIEF.md", "STACK.md"):
             if read(f).split("\n", 1)[0].strip() != f"<!-- app: {slug} -->":
-                E(errs, "ID", str(f.relative_to(root)), f"first line must be <!-- app: {slug} -->")
+                E(errs, "ID", rel(f, root), f"first line must be <!-- app: {slug} -->")
 
 
 def run_all(root, asof=None):
@@ -675,6 +697,16 @@ def mutations():
         ("broken doc link", "REPO", lambda r, a: (r / "README.md").write_text(read(r / "README.md") + "\n[x](nope.md)\n", encoding="utf-8")),
         ("catalog row without URL", "CATALOG", lambda r, a: _sub(r / "catalog/facts.md", r"https://supabase\.com/pricing", "supabase.com", re.M)),
         ("defaults key removed", "REPO", lambda r, a: _sub(r / "config/defaults.md", r"^\| headroom .*\n", "")),
+        ("self-run data layer without fact", "KOMPONEN", lambda r, a: _mod(a / S, "Komponen", lambda t: [comp(t, "D1").__setitem__(i, v) for i, v in ((3, "mandiri"), (4, "-"), (5, "tidak-berlaku"))])),
+        ("free plan with cost", "BIAYA", lambda r, a: (_sub(a / B, r"^status: draf$", "status: draf\ncost-mode: low\nbudget-usd: 50"), _mod(a / S, "Komponen", lambda t: comp(t, "D1").__setitem__(6, "3")))),
+        ("paid plan with zero cost", "BIAYA", lambda r, a: (_sub(a / B, r"^status: draf$", "status: draf\ncost-mode: low\nbudget-usd: 50"), _mod(a / S, "Komponen", lambda t: comp(t, "D1").__setitem__(3, "berbayar")))),
+        ("no frontend or runtime", "LAPISAN", lambda r, a: _mod(a / S, "Komponen", lambda t: [t.remove(x) for x in [x for x in t if x[0] in ("frontend", "runtime")]])),
+        ("fact number with separators", "FAKTA", lambda r, a: _mod(a / S, "Fakta", lambda t: t[0].__setitem__(2, "100,000"))),
+        ("deploy platform substring", "DEPLOY", lambda r, a: _mod(a / D, "Lingkungan", lambda t: t[0].__setitem__(1, "Cloud"))),
+        ("loose operator-fixed name", "DITETAPKAN", lambda r, a: _sub(a / B, r"^- data: Cloudflare D1$", "- data: D")),
+        ("secret in .env file", "SECRET", lambda r, a: (a / ".env").write_text("API_KEY=abcd1234abcd1234abcd1234\n", encoding="utf-8")),
+        ("secret in .dev.vars file", "SECRET", lambda r, a: (a / ".dev.vars").write_text("password: Rahasia123456789012\n", encoding="utf-8")),
+        ("K2 by auto in checkpoint mode", "KEP", lambda r, a: _mod(a / T, "Keputusan", lambda t: _row(t, "K2").__setitem__(2, "auto"))),
         ("stray file in apps", "STRAY", lambda r, a: (r / "apps/catatan.txt").write_text("x", encoding="utf-8")),
     ]
 
@@ -702,6 +734,13 @@ def selftest():
     rel = run_all(r)
     if rel:
         fails.append(("positive control (released)", rel[:3]))
+    r, a = fresh()
+    out = work / "outside" / "catatan-belanja"
+    shutil.copytree(a, out)
+    try:
+        check_app(SELF, out, load_defaults(SELF, []), [], datetime.date(2026, 12, 8))
+    except Exception as ex:  # noqa: BLE001
+        fails.append(("app outside the repository must not crash", [repr(ex)]))
     ms = mutations()
     for name, code, fn in ms:
         r, a = fresh()
@@ -712,8 +751,9 @@ def selftest():
     shutil.rmtree(work, ignore_errors=True)
     for name, info in fails:
         print(f"SELFTEST MISS: {name} -> {info}")
-    missed = sum(1 for f in fails if not f[0].startswith("positive"))
-    print(f"selftest: {len(ms) - missed}/{len(ms)} mutations detected, {2 - (len(fails) - missed)}/2 controls pass")
+    ctl = [f for f in fails if f[0].startswith(("positive", "app outside"))]
+    missed = len(fails) - len(ctl)
+    print(f"selftest: {len(ms) - missed}/{len(ms)} mutations detected, {3 - len(ctl)}/3 controls pass")
     return not fails
 
 
@@ -730,7 +770,11 @@ def main(argv):
         errs = []
         asof = datetime.date.today()
         if "--asof" in argv:
-            asof = pdate(argv[argv.index("--asof") + 1]) or asof
+            i = argv.index("--asof") + 1
+            asof = pdate(argv[i]) if i < len(argv) else None
+            if asof is None:
+                print("--asof needs a valid YYYY-MM-DD date")
+                return 2
         d = pathlib.Path(argv[2]).resolve()
         check_app(SELF, d, load_defaults(SELF, errs), errs, asof)
         return 0 if report(errs, "app") else 1

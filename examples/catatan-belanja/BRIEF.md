@@ -12,7 +12,7 @@ Aplikasi web kecil untuk satu keluarga mencatat daftar belanja bersama: tambah i
 ## Beban
 - pengguna: 6 orang
 - permintaan: 2000 per hari pada puncak
-- data: 0.05 GB setelah beberapa tahun
+- data: 50 MB setelah beberapa tahun
 
 ## Ditetapkan
 - runtime: Cloudflare Workers

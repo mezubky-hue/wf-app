@@ -5,7 +5,7 @@
 | Tahap | Status | Bukti |
 |---|---|---|
 | A0 | done | BRIEF.md terisi |
-| A1 | done | STACK.md Fakta, 7 baris bersumber |
+| A1 | done | STACK.md Fakta, 8 baris bersumber |
 | A2 | done | Komponen, Kapasitas, Risiko, Alasan lolos check.py |
 | A3 | done | BLUEPRINT.md |
 | A4 | done | UX.md |

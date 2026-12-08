@@ -15,8 +15,10 @@ The providers listed are examples of what exists, not a recommendation or a clos
 | cf-workers-overage | Perilaku saat batas Free terlewati untuk Workers tidak dinyatakan di halaman harga; rujuk halaman Limits | belum-dirinci | https://developers.cloudflare.com/workers/platform/pricing/ | 2026-12-07 |
 | cf-d1-read-day | D1 Free: rows read per hari | 5000000 | https://developers.cloudflare.com/d1/platform/pricing/ | 2026-12-07 |
 | cf-d1-write-day | D1 Free: rows written per hari | 100000 | https://developers.cloudflare.com/d1/platform/pricing/ | 2026-12-07 |
-| cf-d1-storage-gb | D1 Free: penyimpanan total (GB) | 5 | https://developers.cloudflare.com/d1/platform/pricing/ | 2026-12-07 |
+| cf-d1-storage-gb | D1 Free: penyimpanan total semua database (GB) | 5 | https://developers.cloudflare.com/d1/platform/pricing/ | 2026-12-07 |
 | cf-d1-dbs | D1 Free: jumlah database | 10 | https://developers.cloudflare.com/d1/platform/pricing/ | 2026-12-07 |
+| cf-d1-db-mb | D1 Free: ukuran maksimum satu database (MB); halaman Limits, berbeda dari total penyimpanan 5 GB di halaman harga | 500 | https://developers.cloudflare.com/d1/platform/limits/ | 2026-12-08 |
+| cf-d1-queries-invoc | D1 Free: query per invokasi Worker (db.batch dihitung satu) | 50 | https://developers.cloudflare.com/d1/platform/limits/ | 2026-12-08 |
 | cf-kv-read-day | KV Free: key read per hari | 100000 | https://developers.cloudflare.com/kv/platform/pricing/ | 2026-12-07 |
 | cf-kv-write-day | KV Free: key write per hari; operasi melewati batas gagal dengan error, reset 00:00 UTC | 1000 | https://developers.cloudflare.com/kv/platform/pricing/ | 2026-12-07 |
 | cf-kv-storage-gb | KV Free: penyimpanan (GB) | 1 | https://developers.cloudflare.com/kv/platform/pricing/ | 2026-12-07 |

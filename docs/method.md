@@ -8,7 +8,8 @@ Rules for A1-A5. Agent-facing; write artifacts in `output-language`.
 2. Record one row per fact: `ID | Fakta | Nilai | Sumber | Diakses`. `Nilai` holds plain digits for numbers (no separators); units go in the `Fakta` text.
 3. Behavior at a limit matters as much as the limit: hard stop, throttle, pause, or automatic billing. If a page does not say, record that (`belum-dirinci`) and treat it as a risk.
 4. Terms that gate use count as facts: commercial use, inactivity pause, regional availability, card required, auto-upgrade.
-5. Fresh means access date within `fact-max-age-days`. Stale or unverifiable facts cannot back a cost or capacity claim.
+5. A resource can have several limits on different pages (pricing versus limits or quotas pages). Collect all of them and use the most restrictive one for capacity; record the others.
+6. Fresh means access date within `fact-max-age-days`. Stale or unverifiable facts cannot back a cost or capacity claim.
 
 ## Cost modes
 
