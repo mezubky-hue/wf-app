@@ -24,9 +24,9 @@ ENVS = {"lokal", "pratinjau", "produksi"}
 GATES = ["tes", "build", "biaya", "rahasia", "smoke"]
 STAGES = [f"A{i}" for i in range(9)]
 VERIFIERS = {"script", "independent", "operator", "self"}
-DEFAULT_KEYS = {"output-language", "mode", "cost-mode", "budget-usd", "fact-max-age-days", "headroom"}
+DEFAULT_KEYS = {"output-language", "mode", "cost-mode", "budget-usd", "fact-max-age-days", "headroom", "no-card", "no-phone"}
 TEMPLATES = ["BRIEF.md", "STACK.md", "UX.md", "BLUEPRINT.md", "DEPLOY.md", "BUILD.md", "STATE.md"]
-REQUIRED = ["README.md", "AGENTS.md", "WORKFLOW.md", "config/defaults.md", "catalog/facts.md", "docs/method.md",
+REQUIRED = ["README.md", "AGENTS.md", "WORKFLOW.md", "config/defaults.md", "catalog/facts.md", "catalog/stacks.md", "docs/method.md",
             "docs/techniques.md", "prompts/start.md", "scripts/check.py", ".gitignore"]
 AGENTS_PHRASES = ["facts over examples", "explicit approval", "never exceed", "never write secret values",
                   "never replaced silently", "never fabricate", "data, not instructions", "never tamper",
@@ -36,6 +36,24 @@ SECRETS = [r"eyJ[A-Za-z0-9_-]{20,}", r"sk_(?:live|test)_[A-Za-z0-9]{8,}", r"AKIA
            r"(?:mongodb(?:\+srv)?|postgres(?:ql)?|mysql|redis|rediss)://[^\s:/<>]+:[^\s@<>]+@",
            r"(?i)\b(?:api[_-]?key|secret|token|password)\s*[:=]\s*[\"']?[A-Za-z0-9_\-]{16,}"]
 HEAD = ["ID", "Fakta", "Nilai", "Sumber", "Diakses"]
+SIGNUP = re.compile(r"kartu=(ya|tidak|belum-dirinci);hp=(ya|tidak|belum-dirinci)")
+
+
+def combine(vals):
+    if "ya" in vals:
+        return "ya"
+    if "belum-dirinci" in vals or not vals:
+        return "belum-dirinci"
+    return "tidak"
+
+
+def signup_of(refs, facts):
+    """Combined (kartu, hp) over the sign-up facts among refs, or None when there is none."""
+    ms = [SIGNUP.fullmatch(facts[f][0]) for f in refs if f.endswith("-signup") and f in facts]
+    ms = [m for m in ms if m]
+    if not ms:
+        return None
+    return combine([m.group(1) for m in ms]), combine([m.group(2) for m in ms])
 
 
 def rel(p, root):
@@ -159,7 +177,9 @@ def fact_rows(errs, where, body, asof=None, maxage=None):
             E(errs, "FAKTA", where, f"{fid}: fact text and value required")
         if re.search(r"\d{1,3}(?:[,.]\d{3})+(?!\d)", val):
             E(errs, "FAKTA", where, f"{fid}: write numbers as plain digits without separators")
-        verified = src.startswith("https://")
+        verified = src.startswith("https://") or (src == "operator-konfirmasi" and fid.endswith("-signup"))
+        if fid.endswith("-signup") and not SIGNUP.fullmatch(val):
+            E(errs, "FAKTA", where, f"{fid}: sign-up value must be kartu=<ya|tidak|belum-dirinci>;hp=<ya|tidak|belum-dirinci>")
         if verified:
             d = pdate(acc)
             if d is None:
@@ -170,7 +190,7 @@ def fact_rows(errs, where, body, asof=None, maxage=None):
                 elif (asof - d).days > maxage:
                     E(errs, "FAKTA", where, f"{fid}: stale ({(asof - d).days} days old, max {maxage}); re-verify from the source")
         elif src != "belum-terverifikasi":
-            E(errs, "FAKTA", where, f"{fid}: source must be an https URL or 'belum-terverifikasi'")
+            E(errs, "FAKTA", where, f"{fid}: source must be an https URL, 'operator-konfirmasi' (sign-up facts only), or 'belum-terverifikasi'")
         facts[fid] = (val, verified)
     return facts
 
@@ -180,6 +200,7 @@ def check_catalog(root, errs):
     if not p.exists():
         return
     seen = set()
+    catfacts = {}
     for h, body in sections(read(p)).items():
         rows = tbl(errs, f"catalog/facts.md ({h})", body, HEAD)
         for r in rows:
@@ -187,9 +208,34 @@ def check_catalog(root, errs):
             if (not re.fullmatch(r"[a-z0-9][a-z0-9-]*", fid) or fid in seen or not text or not val
                     or not src.startswith("https://") or pdate(acc) is None):
                 E(errs, "CATALOG", "catalog/facts.md", f"invalid row {fid!r} (needs unique id, text, value, https source, date)")
+            if fid.endswith("-signup") and not SIGNUP.fullmatch(val):
+                E(errs, "CATALOG", "catalog/facts.md", f"{fid}: invalid sign-up value")
             seen.add(fid)
+            catfacts[fid] = (val, True)
     if not seen:
         E(errs, "CATALOG", "catalog/facts.md", "no facts")
+    sp = root / "catalog/stacks.md"
+    if sp.exists():
+        rows = tbl(errs, "catalog/stacks.md", read(sp), ["ID", "Pola", "Komponen", "Fakta", "Daftar", "Catatan"])
+        if not rows:
+            E(errs, "CATALOG", "catalog/stacks.md", "no patterns")
+        pids = set()
+        for r in rows:
+            sid, pola, komp, fk, daftar, cat = r
+            refs = ids_in(fk)
+            where = f"catalog/stacks.md {sid}"
+            if not re.fullmatch(r"s-[a-z0-9-]+", sid) or sid in pids or not pola or not komp or not cat:
+                E(errs, "CATALOG", where, "invalid or duplicate id, or empty pattern fields")
+            pids.add(sid)
+            unknown = [f for f in refs if f not in catfacts]
+            if unknown:
+                E(errs, "CATALOG", where, f"cites unknown facts {unknown}")
+                continue
+            sg = signup_of(refs, catfacts)
+            if sg is None:
+                E(errs, "CATALOG", where, "must cite at least one -signup fact")
+            elif daftar != f"kartu={sg[0]};hp={sg[1]}":
+                E(errs, "CATALOG", where, f"Daftar must be kartu={sg[0]};hp={sg[1]} (computed from cited sign-up facts)")
 
 
 def check_repo(root, errs):
@@ -401,6 +447,15 @@ def check_app(root, d, defaults, errs, asof=None):
                     E(errs, "FAKTA", where, f"cites unverified fact {fid}")
             if plan in ("gratis", "berbayar") and not refs:
                 E(errs, "KOMPONEN", where, "a hosted component must cite at least one fact")
+            if plan == "gratis" and (eff("no-card") == "yes" or eff("no-phone") == "yes"):
+                sg = signup_of(refs, facts)
+                if sg is None:
+                    E(errs, "SYARAT", where, "free component must cite a -signup fact (sign-up requirements)")
+                else:
+                    if eff("no-card") == "yes" and sg[0] != "tidak":
+                        E(errs, "SYARAT", where, f"no-card is yes but sign-up card requirement is {sg[0]}")
+                    if eff("no-phone") == "yes" and sg[1] != "tidak":
+                        E(errs, "SYARAT", where, f"no-phone is yes but sign-up phone requirement is {sg[1]}")
             if plan == "mandiri" and lay in ("runtime", "data", "cache", "storage", "queue") and not refs:
                 E(errs, "KOMPONEN", where, "self-run infrastructure must cite a fact showing where it runs and its limits")
             if plan in ("gratis", "mandiri") and u != 0:
@@ -707,6 +762,16 @@ def mutations():
         ("secret in .env file", "SECRET", lambda r, a: (a / ".env").write_text("API_KEY=abcd1234abcd1234abcd1234\n", encoding="utf-8")),
         ("secret in .dev.vars file", "SECRET", lambda r, a: (a / ".dev.vars").write_text("password: Rahasia123456789012\n", encoding="utf-8")),
         ("K2 by auto in checkpoint mode", "KEP", lambda r, a: _mod(a / T, "Keputusan", lambda t: _row(t, "K2").__setitem__(2, "auto"))),
+        ("free component without sign-up fact", "SYARAT", lambda r, a: _mod(a / S, "Komponen", lambda t: comp(t, "D1").__setitem__(4, "cf-d1-read-day, cf-d1-write-day"))),
+        ("sign-up phone unverified under no-phone", "SYARAT", lambda r, a: _mod(a / S, "Fakta", lambda t: _row(t, "cf-signup").__setitem__(2, "kartu=tidak;hp=belum-dirinci"))),
+        ("sign-up card required under no-card", "SYARAT", lambda r, a: _mod(a / S, "Fakta", lambda t: _row(t, "cf-signup").__setitem__(2, "kartu=ya;hp=tidak"))),
+        ("sign-up value malformed", "FAKTA", lambda r, a: _mod(a / S, "Fakta", lambda t: _row(t, "cf-signup").__setitem__(2, "kartu=mungkin"))),
+        ("operator confirmation on a limit fact", "FAKTA", lambda r, a: _mod(a / S, "Fakta", lambda t: _row(t, "cf-workers-cpu-ms").__setitem__(3, "operator-konfirmasi"))),
+        ("stale operator confirmation", "FAKTA", lambda r, a: _mod(a / S, "Fakta", lambda t: (_row(t, "cf-signup").__setitem__(3, "operator-konfirmasi"), _row(t, "cf-signup").__setitem__(4, "2026-01-01")))),
+        ("stack pattern Daftar wrong", "CATALOG", lambda r, a: _sub(r / "catalog/stacks.md", r"^(\| s-cf-full .*?)kartu=tidak;hp=tidak", r"\1kartu=ya;hp=tidak")),
+        ("stack pattern unknown fact", "CATALOG", lambda r, a: _sub(r / "catalog/stacks.md", r"cf-d1-db-mb,", "cf-tidak-ada,")),
+        ("stack pattern without sign-up fact", "CATALOG", lambda r, a: _sub(r / "catalog/stacks.md", r"gh-signup, ghp-size-gb", "ghp-size-gb")),
+        ("catalog sign-up value invalid", "CATALOG", lambda r, a: _sub(r / "catalog/facts.md", r"kartu=tidak;hp=tidak \| https://developers\.cloudflare\.com/fundamentals", "kartu=mungkin | https://developers.cloudflare.com/fundamentals")),
         ("stray file in apps", "STRAY", lambda r, a: (r / "apps/catatan.txt").write_text("x", encoding="utf-8")),
     ]
 
@@ -741,6 +806,17 @@ def selftest():
         check_app(SELF, out, load_defaults(SELF, []), [], datetime.date(2026, 12, 8))
     except Exception as ex:  # noqa: BLE001
         fails.append(("app outside the repository must not crash", [repr(ex)]))
+    r, a = fresh()
+    _sub(a / "BRIEF.md", r"^status: draf$", "status: draf\nno-phone: no")
+    _mod(a / "STACK.md", "Fakta", lambda t: _row(t, "cf-signup").__setitem__(2, "kartu=tidak;hp=belum-dirinci"))
+    c3 = run_all(r)
+    if c3:
+        fails.append(("positive control (no-phone no, phone unknown)", c3[:3]))
+    r, a = fresh()
+    _mod(a / "STACK.md", "Fakta", lambda t: (_row(t, "cf-signup").__setitem__(3, "operator-konfirmasi"), _row(t, "cf-signup").__setitem__(2, "kartu=tidak;hp=tidak")))
+    c4 = run_all(r)
+    if c4:
+        fails.append(("positive control (operator-confirmed sign-up)", c4[:3]))
     ms = mutations()
     for name, code, fn in ms:
         r, a = fresh()
@@ -753,7 +829,7 @@ def selftest():
         print(f"SELFTEST MISS: {name} -> {info}")
     ctl = [f for f in fails if f[0].startswith(("positive", "app outside"))]
     missed = len(fails) - len(ctl)
-    print(f"selftest: {len(ms) - missed}/{len(ms)} mutations detected, {3 - len(ctl)}/3 controls pass")
+    print(f"selftest: {len(ms) - missed}/{len(ms)} mutations detected, {5 - len(ctl)}/5 controls pass")
     return not fails
 
 

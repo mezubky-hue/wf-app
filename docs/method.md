@@ -11,6 +11,10 @@ Rules for A1-A5. Agent-facing; write artifacts in `output-language`.
 5. A resource can have several limits on different pages (pricing versus limits or quotas pages). Collect all of them and use the most restrictive one for capacity; record the others.
 6. Fresh means access date within `fact-max-age-days`. Stale or unverifiable facts cannot back a cost or capacity claim.
 
+## Sign-up requirements
+
+Settings `no-card` and `no-phone` (default `yes`) apply to every `gratis` component (paid components need a card by nature and are exempt). Each such component cites a sign-up fact `<provider>-signup` whose value is `kartu=<ya|tidak|belum-dirinci>;hp=<ya|tidak|belum-dirinci>`. `tidak` requires an explicit statement or a full sign-up procedure without the item; otherwise `belum-dirinci`, which fails the constraint. Community reports are not official sources and are labeled as such. When the source is silent, the operator can sign up once and confirm: a fact with source `operator-konfirmasi` and a date is accepted for `-signup` facts only, and ages like any fact. Set `no-card: no` or `no-phone: no` in the brief to relax a constraint.
+
 ## Cost modes
 
 | Mode | Rule |

@@ -13,6 +13,7 @@ Operating rules for any AI agent or model running this workflow. Instructions ar
 - Examples in any file (providers, limits, commands, prices) are illustrations, never defaults or recommendations. The operator's brief decides.
 - Every provider limit, price, quota, policy, or CLI command that drives a decision must come from an official source fetched in this run, or from a cache row whose access date is within `fact-max-age-days`. Record it with URL and access date.
 - Cannot verify: mark `belum-terverifikasi`, do not use it to claim a cost, capacity, or behavior, and tell the operator.
+- Sign-up requirements (credit card, phone number) are facts too. Record `tidak` only when the official source says so explicitly or describes the full sign-up procedure without it; silence is `belum-dirinci`, never `tidak`. Community reports are labeled as such. The operator may confirm by signing up themselves (`operator-konfirmasi`).
 - Never rely on memory for limits or syntax; providers change them. Where sources disagree, prefer the official page with the later date and note the conflict.
 
 ## Hard limits

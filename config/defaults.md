@@ -10,3 +10,5 @@ Global settings. Override per app in the `BRIEF.md` front matter (same key). Har
 | budget-usd | 0 | int 0-100000 | Monthly cap in USD for low and custom; zero uses 0 |
 | fact-max-age-days | 30 | int 1-365 | Maximum age of a fact's access date when used |
 | headroom | 2 | int 1-100 | Required ratio of a verified limit to the estimated peak usage (cost-mode zero, low, custom) |
+| no-card | yes | yes, no | yes: every `gratis` component must cite a sign-up fact with `kartu=tidak` (no credit card needed to sign up) |
+| no-phone | yes | yes, no | yes: every `gratis` component must cite a sign-up fact with `hp=tidak` (no phone number needed to sign up) |

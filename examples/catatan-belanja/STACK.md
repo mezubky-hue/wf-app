@@ -7,6 +7,7 @@ diperiksa: 2026-12-08
 ## Fakta
 | ID | Fakta | Nilai | Sumber | Diakses |
 |---|---|---|---|---|
+| cf-signup | Cloudflare: akun Free dibuat dengan email dan kata sandi (prosedur; tidak ada pernyataan eksplisit soal kartu atau HP) | kartu=tidak;hp=tidak | https://developers.cloudflare.com/fundamentals/account/create-account/ | 2026-12-08 |
 | cf-workers-req-day | Workers Free: requests per hari | 100000 | https://developers.cloudflare.com/workers/platform/limits/ | 2026-12-07 |
 | cf-workers-cpu-ms | Workers Free: CPU time per HTTP request (ms) | 10 | https://developers.cloudflare.com/workers/platform/limits/ | 2026-12-07 |
 | cf-d1-read-day | D1 Free: rows read per hari | 5000000 | https://developers.cloudflare.com/d1/platform/pricing/ | 2026-12-07 |
@@ -19,9 +20,9 @@ diperiksa: 2026-12-08
 ## Komponen
 | Lapisan | Komponen | Peran | Paket | Fakta | Kendali biaya | USD/bln |
 |---|---|---|---|---|---|---|
-| frontend | Aset statis Cloudflare Workers | Menyajikan HTML, JS, dan CSS | gratis | cf-workers-req-day | tanpa-kartu | 0 |
-| runtime | Cloudflare Workers | API daftar belanja | gratis | cf-workers-req-day, cf-workers-cpu-ms | tanpa-kartu | 0 |
-| data | Cloudflare D1 | Menyimpan item belanja | gratis | cf-d1-read-day, cf-d1-write-day, cf-d1-db-mb, cf-d1-queries-invoc | tanpa-kartu | 0 |
+| frontend | Aset statis Cloudflare Workers | Menyajikan HTML, JS, dan CSS | gratis | cf-signup, cf-workers-req-day | tanpa-kartu | 0 |
+| runtime | Cloudflare Workers | API daftar belanja | gratis | cf-signup, cf-workers-req-day, cf-workers-cpu-ms | tanpa-kartu | 0 |
+| data | Cloudflare D1 | Menyimpan item belanja | gratis | cf-signup, cf-d1-read-day, cf-d1-write-day, cf-d1-db-mb, cf-d1-queries-invoc | tanpa-kartu | 0 |
 | ci-cd | Wrangler CLI | Deploy dan migrasi dari terminal | mandiri | - | tidak-berlaku | 0 |
 
 ## Kapasitas

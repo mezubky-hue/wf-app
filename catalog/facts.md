@@ -1,6 +1,6 @@
 # Fact cache
 
-A cache, not a source of truth. Providers change limits and prices; a row older than `fact-max-age-days` must be re-fetched from its official source before use. Numbers are written as plain digits (no separators) so they can be traced mechanically. Accessed 2026-12-07 unless stated; some pages were served from the fetch tool's stored copy dated 2026-12-06 or 2026-12-07.
+A cache, not a source of truth. Rows ending in `-signup` record sign-up requirements as `kartu=<ya|tidak|belum-dirinci>;hp=<ya|tidak|belum-dirinci>`: `tidak` only when the source says so explicitly or describes the full sign-up procedure without it; silence is `belum-dirinci`, never `tidak`. Providers change limits and prices; a row older than `fact-max-age-days` must be re-fetched from its official source before use. Numbers are written as plain digits (no separators) so they can be traced mechanically. Accessed 2026-12-07 unless stated; some pages were served from the fetch tool's stored copy dated 2026-12-06 or 2026-12-07.
 
 The providers listed are examples of what exists, not a recommendation or a closed list. Add rows for any provider the operator chooses.
 
@@ -92,3 +92,79 @@ The providers listed are examples of what exists, not a recommendation or a clos
 | wr-d1-create | Sintaks: `npx wrangler d1 create <NAME>` | cmd | https://developers.cloudflare.com/workers/wrangler/commands/d1/ | 2026-12-07 |
 | wr-d1-migrate | Sintaks: `npx wrangler d1 migrations apply <DATABASE>` dengan --local atau --remote | cmd | https://developers.cloudflare.com/workers/wrangler/commands/d1/ | 2026-12-07 |
 | wr-assets | Konfigurasi aset statis: objek `assets` dengan `directory`, `binding`, `not_found_handling`, `run_worker_first` | config | https://developers.cloudflare.com/workers/static-assets/ | 2026-12-07 |
+
+## Syarat daftar (kartu kredit dan nomor HP)
+Dasar tiap baris ada di teks Fakta: "eksplisit" bila halaman menyatakannya, "prosedur" bila halaman hanya menguraikan langkah pendaftaran tanpa kartu atau HP, "komunitas" bila hanya forum. Pendaftaran nyata dapat menambah tantangan anti-penyalahgunaan; konfirmasi dengan mendaftar sendiri bila ragu (sumber `operator-konfirmasi`).
+
+| ID | Fakta | Nilai | Sumber | Diakses |
+|---|---|---|---|---|
+| cf-signup | Cloudflare: akun Free dibuat dengan email dan kata sandi (prosedur; tidak ada pernyataan eksplisit soal kartu atau HP) | kartu=tidak;hp=tidak | https://developers.cloudflare.com/fundamentals/account/create-account/ | 2026-12-08 |
+| cf-r2-signup | Cloudflare R2: butuh langganan R2 lewat checkout; dokumentasi tidak menyebut kartu; laporan komunitas menyebut kartu diminta (bukan sumber resmi) | kartu=belum-dirinci;hp=belum-dirinci | https://developers.cloudflare.com/r2/get-started/ | 2026-12-08 |
+| gh-signup | GitHub: butuh akun pribadi dan email terverifikasi; paket penagihan opsional (prosedur; HP tidak disebut) | kartu=tidak;hp=tidak | https://docs.github.com/en/get-started/start-your-journey/creating-an-account-on-github | 2026-12-08 |
+| atlas-signup | MongoDB Atlas: "No credit card required" (eksplisit); form daftar hanya nama, email, kata sandi (prosedur) | kartu=tidak;hp=tidak | https://www.mongodb.com/cloud/atlas/register | 2026-12-08 |
+| neon-signup | Neon: Free "no credit card required" (eksplisit); HP tidak disebut | kartu=tidak;hp=belum-dirinci | https://neon.com/pricing | 2026-12-08 |
+| turso-signup | Turso: "no credit card required" (eksplisit); HP tidak disebut | kartu=tidak;hp=belum-dirinci | https://turso.tech/pricing | 2026-12-08 |
+| upstash-signup | Upstash: "does not require a credit card for Free databases" (eksplisit); HP tidak disebut | kartu=tidak;hp=belum-dirinci | https://upstash.com/docs/common/account/add-payment-method | 2026-12-08 |
+| netlify-signup | Netlify: "no credit card required" pada pengumuman paket Free (eksplisit); HP tidak disebut | kartu=tidak;hp=belum-dirinci | https://www.netlify.com/blog/introducing-netlify-free-plan/ | 2026-12-08 |
+| clerk-signup | Clerk Hobby: "No credit card required" (eksplisit); HP tidak disebut | kartu=tidak;hp=belum-dirinci | https://clerk.com/pricing | 2026-12-08 |
+| fb-signup | Firebase Spark: "No payment method needed" (eksplisit); HP tidak disebut; butuh akun Google | kartu=tidak;hp=belum-dirinci | https://firebase.google.com/pricing | 2026-12-08 |
+| sb-signup | Supabase: halaman harga dan FAQ tidak menyebut kartu atau HP untuk paket Free | kartu=belum-dirinci;hp=belum-dirinci | https://supabase.com/docs/guides/platform/billing-faq | 2026-12-08 |
+| vc-signup | Vercel: staf Vercel di forum komunitas mengonfirmasi persyaratan verifikasi HP (komunitas, bukan dokumentasi); kartu tidak disebut | kartu=belum-dirinci;hp=ya | https://community.vercel.com/t/why-is-there-so-much-friction-in-the-signup-process-for-v0-app/30128 | 2026-12-08 |
+| render-signup | Render: halaman harga tidak menyebut kartu atau HP untuk paket gratis | kartu=belum-dirinci;hp=belum-dirinci | https://render.com/pricing | 2026-12-08 |
+| fly-signup | Fly.io: "All organizations (except for Linked Organizations) require a credit card on file" | kartu=ya;hp=belum-dirinci | https://docs.fly.io/about/pricing | 2026-12-08 |
+| dd-signup | Deno Deploy: halaman harga tidak menyebut kartu atau HP | kartu=belum-dirinci;hp=belum-dirinci | https://deno.com/deploy/pricing | 2026-12-08 |
+| cx-signup | Convex: halaman harga tidak menyebut kartu atau HP | kartu=belum-dirinci;hp=belum-dirinci | https://www.convex.dev/pricing | 2026-12-08 |
+| aw-signup | Appwrite: halaman harga tidak menyebut kartu atau HP | kartu=belum-dirinci;hp=belum-dirinci | https://appwrite.io/pricing | 2026-12-08 |
+
+## Cloudflare tambahan
+| ID | Fakta | Nilai | Sumber | Diakses |
+|---|---|---|---|---|
+| cf-do-req-day | Durable Objects Free: request per hari (hanya SQLite-backed) | 100000 | https://developers.cloudflare.com/durable-objects/platform/pricing/ | 2026-12-08 |
+| cf-do-rowsread-day | Durable Objects Free: baris SQLite dibaca per hari | 5000000 | https://developers.cloudflare.com/durable-objects/platform/pricing/ | 2026-12-08 |
+| cf-do-rowswrite-day | Durable Objects Free: baris SQLite ditulis per hari | 100000 | https://developers.cloudflare.com/durable-objects/platform/pricing/ | 2026-12-08 |
+| cf-do-storage-gb | Durable Objects Free: penyimpanan SQL total (GB) | 5 | https://developers.cloudflare.com/durable-objects/platform/pricing/ | 2026-12-08 |
+| cf-queues-ops-day | Queues Free: operasi standar per hari; retensi pesan 24 jam | 10000 | https://developers.cloudflare.com/queues/platform/pricing/ | 2026-12-08 |
+| cf-cron-count | Workers Free: Cron Triggers per akun | 5 | https://developers.cloudflare.com/workers/platform/limits/ | 2026-12-08 |
+| cf-workers-size-mib | Workers Free: ukuran skrip tanpa kompresi (MiB) | 64 | https://developers.cloudflare.com/workers/platform/limits/ | 2026-12-08 |
+
+## GitHub Pages
+| ID | Fakta | Nilai | Sumber | Diakses |
+|---|---|---|---|---|
+| ghp-size-gb | Ukuran situs terbit maksimum (GB) | 1 | https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits | 2026-12-08 |
+| ghp-bw-gb | Bandwidth per bulan, batas lunak (GB) | 100 | https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits | 2026-12-08 |
+| ghp-builds-hour | Build per jam, batas lunak (tidak berlaku bila memakai workflow Actions sendiri) | 10 | https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits | 2026-12-08 |
+| ghp-commercial | Tidak dimaksudkan atau diizinkan sebagai layanan untuk menjalankan bisnis daring, e-commerce, atau SaaS komersial | dibatasi | https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits | 2026-12-08 |
+
+## Turso
+| ID | Fakta | Nilai | Sumber | Diakses |
+|---|---|---|---|---|
+| turso-dbs | Free: jumlah database | 100 | https://turso.tech/pricing | 2026-12-08 |
+| turso-storage-gb | Free: penyimpanan (GB) | 5 | https://turso.tech/pricing | 2026-12-08 |
+| turso-rows-read | Free: baris dibaca per bulan | 500000000 | https://turso.tech/pricing | 2026-12-08 |
+| turso-rows-write | Free: baris ditulis per bulan | 10000000 | https://turso.tech/pricing | 2026-12-08 |
+
+## Firebase (Spark)
+| ID | Fakta | Nilai | Sumber | Diakses |
+|---|---|---|---|---|
+| fb-fs-store-gib | Spark: Firestore Standard penyimpanan total (GiB) | 1 | https://firebase.google.com/pricing | 2026-12-08 |
+| fb-fs-writes-day | Spark: Firestore Standard tulis per hari | 20000 | https://firebase.google.com/pricing | 2026-12-08 |
+| fb-fs-reads-day | Spark: Firestore Standard baca per hari | 50000 | https://firebase.google.com/pricing | 2026-12-08 |
+| fb-host-gb | Spark: Hosting penyimpanan (GB); transfer data 360 MB per hari | 10 | https://firebase.google.com/pricing | 2026-12-08 |
+| fb-functions | Spark: Cloud Functions tidak tersedia (baris tabel "Not applicable") | tidak-tersedia | https://firebase.google.com/pricing | 2026-12-08 |
+
+## Convex, Deno Deploy, Clerk
+| ID | Fakta | Nilai | Sumber | Diakses |
+|---|---|---|---|---|
+| cx-calls | Convex Free dan Starter: pemanggilan fungsi termasuk per bulan | 1000000 | https://www.convex.dev/pricing | 2026-12-08 |
+| cx-db-gb | Convex Free dan Starter: penyimpanan database termasuk (GB) | 0.5 | https://www.convex.dev/pricing | 2026-12-08 |
+| dd-req-month | Deno Deploy Free: request per bulan | 1000000 | https://deno.com/deploy/pricing | 2026-12-08 |
+| dd-egress-gib | Deno Deploy Free: egress per bulan (GiB) | 20 | https://deno.com/deploy/pricing | 2026-12-08 |
+| dd-sunset | Halaman harga menyatakan Deno Deploy akan dihentikan pada April 2027 (periksa pengumuman sebelum memakai) | 2027-04 | https://deno.com/deploy/pricing | 2026-12-08 |
+| clerk-mru | Clerk Hobby: MRU (pengguna yang kembali setelah 24 jam) per aplikasi | 50000 | https://clerk.com/pricing | 2026-12-08 |
+
+## Vercel tambahan
+| ID | Fakta | Nilai | Sumber | Diakses |
+|---|---|---|---|---|
+| vc-hobby-projects | Hobby: jumlah proyek | 200 | https://vercel.com/docs/plans/hobby | 2026-12-08 |
+| vc-hobby-deploys-day | Hobby: deployment per hari | 100 | https://vercel.com/docs/plans/hobby | 2026-12-08 |
+| vc-hobby-wait-days | Hobby: bila melewati batas, tunggu hari sebelum fitur dipakai lagi (umumnya) | 30 | https://vercel.com/docs/plans/hobby | 2026-12-08 |

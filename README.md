@@ -10,6 +10,7 @@ Instruksi untuk agen berbahasa Inggris agar efisien; semua hasil yang dibaca man
 - **Pilihan Anda dijaga.** Yang ditetapkan di brief (`lapisan: nama`) tidak diganti diam-diam; bila bentrok dengan fakta atau biaya, agen melaporkan opsi dan Anda yang memutuskan.
 - **Biaya adalah gerbang.** Mode `zero`, `low`, `full`, atau `custom`; validator memeriksa kendali biaya tiap komponen, estimasi bulanan, dan rasio batas terhadap beban puncak (`headroom`).
 - **UI/UX sebagai teks.** Layar, keadaan, aliran, dan navigasi ditulis sebelum kode; layar atau endpoint yatim ditolak.
+- **Tanpa kartu dan tanpa HP.** `no-card` dan `no-phone` (default `yes`) mewajibkan setiap komponen gratis mengutip fakta syarat daftar. `tidak` hanya bila sumber resmi menyatakannya atau menguraikan prosedur daftar lengkap tanpa item itu; diam berarti `belum-dirinci`. Anda bisa mengonfirmasi sendiri lewat pendaftaran (`operator-konfirmasi`).
 - **Multi-berkas.** Struktur proyek harus berupa beberapa berkas, bukan satu berkas.
 
 ## Mulai
@@ -43,6 +44,6 @@ python3 scripts/check.py all                       # repo, katalog, contoh, self
 python3 scripts/check.py app apps/<slug>           # satu app; kesegaran fakta dihitung dari hari ini
 ```
 
-Hanya butuh Python 3 (stdlib). Contoh lengkap sampai A5: [`examples/catatan-belanja`](examples/catatan-belanja) (fiktif; keputusan di dalamnya bukan keputusan nyata). Cache fakta: [`catalog/facts.md`](catalog/facts.md) (per 2026-12-07, wajib diperiksa ulang bila tua). Metode: [`docs/method.md`](docs/method.md); sumber: [`docs/techniques.md`](docs/techniques.md); laporan QA: `qa/reports/`.
+Hanya butuh Python 3 (stdlib). Contoh lengkap sampai A5: [`examples/catatan-belanja`](examples/catatan-belanja) (fiktif; keputusan di dalamnya bukan keputusan nyata). Pola stack zero cost: [`catalog/stacks.md`](catalog/stacks.md). Cache fakta: [`catalog/facts.md`](catalog/facts.md) (per 2026-12-07, wajib diperiksa ulang bila tua). Metode: [`docs/method.md`](docs/method.md); sumber: [`docs/techniques.md`](docs/techniques.md); laporan QA: `qa/reports/`.
 
 Rahasia tidak pernah disimpan di repo: hanya nama. Validator memindai pola kunci, token, dan URL berkredensial.

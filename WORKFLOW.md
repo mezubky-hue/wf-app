@@ -20,7 +20,7 @@ Input: an operator brief (purpose, fixed choices, deploy target, cost mode). Out
 | A | Stage | Artifact | Gate (observable) | Verifier | Decision |
 |---|---|---|---|---|---|
 | A0 | Brief | `BRIEF.md` | Purpose, load assumptions, fixed choices (`lapisan: nama`), open layers, deploy target, limits filled; settings valid | script | - |
-| A1 | Facts | `STACK.md` Fakta | Every fact has URL and access date within `fact-max-age-days`, or is marked `belum-terverifikasi` | script + independent | - |
+| A1 | Facts | `STACK.md` Fakta | Every fact has URL and access date within `fact-max-age-days`, or is marked `belum-terverifikasi`; sign-up facts (`*-signup`) recorded for every free component when `no-card` or `no-phone` is yes | script + independent | - |
 | A2 | Stack | `STACK.md` Komponen, Kapasitas, Risiko, Alasan | Fixed choices present; cost mode rules pass; every limit traces to a fact; headroom met | script + operator | K1 |
 | A3 | Blueprint | `BLUEPRINT.md` | Multi-file structure; data, API (id, method, auth), secret names only | script | - |
 | A4 | UX text | `UX.md` | Screens with states; flows linked to screens and API; navigation reaches every screen | script + operator | K2 |
@@ -40,7 +40,7 @@ Gate failed: fix the cause; never change the gate. At most 2 repair rounds per g
 ## Procedure
 
 - **A0** Create `apps/<slug>/` from [`templates/`](templates/). Ask at most 3 questions about purpose, load, fixed choices, deploy target, and cost mode; otherwise assume and log in `BRIEF.md` Terbuka.
-- **A1** For every provider the brief or the agent will use, fetch the official pricing, limits, and policy pages in this run. Copy still-fresh rows from [`catalog/facts.md`](catalog/facts.md) only if their date is within `fact-max-age-days`; re-fetch otherwise. Record unavailable facts as `belum-terverifikasi`. Check terms that affect fit (commercial use, inactivity pause, region, card requirement).
+- **A1** For every provider the brief or the agent will use, fetch the official pricing, limits, and policy pages in this run. Copy still-fresh rows from [`catalog/facts.md`](catalog/facts.md) only if their date is within `fact-max-age-days`; re-fetch otherwise. Record unavailable facts as `belum-terverifikasi`. Check terms that affect fit (commercial use, inactivity pause, region) and the sign-up requirements (card, phone) of every free component; candidates that fail `no-card` or `no-phone` are replaced or reported to the operator.
 - **A2** Choose components per layer, keeping fixed choices. Fill Komponen (plan, cost control, USD per month), Kapasitas (estimated peak versus verified limit), Risiko (including cost traps and unspecified overage behavior), and Alasan (rejected options and why). Run `python3 scripts/check.py app apps/<slug>`.
 - **A3** Define the file structure (several files, not a single file), data entities, API endpoints, and secret names.
 - **A4** Write UX as text ([`docs/method.md`](docs/method.md#ux-as-text)): screens, states, flows with error paths, navigation, style, accessibility.

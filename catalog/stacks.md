@@ -1,0 +1,20 @@
+# Stack patterns
+
+Starting points, not recommendations and not a closed list. Every pattern cites rows of [`facts.md`](facts.md); `Daftar` is computed from the sign-up facts it cites (`ya` if any component needs it, `belum-dirinci` if any is unverified, else `tidak`). A pattern can be used under `no-card: yes` or `no-phone: yes` only when the matching value is `tidak`. Facts age: re-verify before use.
+
+| ID | Pola | Komponen | Fakta | Daftar | Catatan |
+|---|---|---|---|---|---|
+| s-cf-full | Satu platform: aset statis, API, SQL | frontend: aset statis Workers; runtime: Workers; data: D1; ci-cd: Wrangler | cf-signup, cf-workers-req-day, cf-workers-cpu-ms, cf-d1-read-day, cf-d1-write-day, cf-d1-db-mb, cf-d1-queries-invoc | kartu=tidak;hp=tidak | Auth dibuat sendiri di Worker; CPU 10 ms per request membatasi komputasi berat; perilaku saat batas harian Workers terlewati tidak dirinci |
+| s-cf-kv | Satu platform: cache atau konfigurasi ringan | runtime: Workers; cache: KV | cf-signup, cf-workers-req-day, cf-kv-read-day, cf-kv-write-day, cf-kv-storage-gb | kartu=tidak;hp=tidak | Tulis hanya 1000 per hari; operasi melewati batas gagal dengan error |
+| s-cf-do | Satu platform: keadaan per entitas atau waktu nyata | runtime: Workers; data: Durable Objects SQLite | cf-signup, cf-workers-req-day, cf-do-req-day, cf-do-rowswrite-day, cf-do-storage-gb | kartu=tidak;hp=tidak | Hanya Durable Objects berbasis SQLite tersedia di Free |
+| s-cf-atlas | Worker dengan basis data dokumen | runtime: Workers; data: MongoDB Atlas M0 | cf-signup, cf-workers-req-day, atlas-signup, atlas-m0-storage-gb, atlas-m0-ops, atlas-m0-conn | kartu=tidak;hp=tidak | Cara menghubungkan Workers ke Atlas belum diverifikasi di katalog; M0 dijeda setelah 30 hari tanpa koneksi |
+| s-ghpages | Situs statis tanpa backend | frontend: GitHub Pages | gh-signup, ghp-size-gb, ghp-bw-gb, ghp-commercial | kartu=tidak;hp=tidak | Tidak untuk bisnis daring atau SaaS komersial menurut halaman batas |
+| s-cf-turso | Worker dengan SQL terdistribusi | runtime: Workers; data: Turso | cf-signup, cf-workers-req-day, turso-signup, turso-rows-read, turso-rows-write, turso-storage-gb | kartu=tidak;hp=belum-dirinci | Perlu konfirmasi HP lewat pendaftaran sendiri bila no-phone yes |
+| s-cf-neon | Worker dengan PostgreSQL | runtime: Workers; data: Neon | cf-signup, cf-workers-req-day, neon-signup, neon-free-storage-gb, neon-free-cuh | kartu=tidak;hp=belum-dirinci | Autosuspend 5 menit membuat cold start; konfirmasi HP |
+| s-cf-upstash | Worker dengan Redis | runtime: Workers; cache: Upstash Redis | cf-signup, cf-workers-req-day, upstash-signup, up-free-cmd-month, up-free-data-mb | kartu=tidak;hp=belum-dirinci | 500000 perintah per bulan; konfirmasi HP |
+| s-firebase | Backend terkelola tanpa Functions | frontend: Firebase Hosting; data: Firestore; auth: Firebase Auth | fb-signup, fb-fs-reads-day, fb-fs-writes-day, fb-host-gb, fb-functions | kartu=tidak;hp=belum-dirinci | Cloud Functions tidak tersedia di Spark; butuh akun Google |
+| s-netlify | Situs dan fungsi berbasis kredit | frontend: Netlify | netlify-signup, nl-free-credits, nl-rate-bw | kartu=tidak;hp=belum-dirinci | Saat kredit habis situs dijeda dan semua proyek akun ikut dijeda |
+| s-supabase | Postgres, auth, penyimpanan terkelola | data: Supabase | sb-signup, sb-free-projects, sb-free-db-mb, sb-free-mau | kartu=belum-dirinci;hp=belum-dirinci | Dijeda setelah 1 minggu tidak aktif; syarat daftar tidak dinyatakan |
+| s-vercel | Frontend dan fungsi | frontend: Vercel Hobby | vc-signup, vc-hobby-fn, vc-hobby-fdt-gb | kartu=belum-dirinci;hp=ya | Verifikasi HP dikonfirmasi staf (komunitas); izin komersial Hobby tidak disebut halaman harga |
+| s-deno | Runtime edge | runtime: Deno Deploy | dd-signup, dd-req-month, dd-sunset | kartu=belum-dirinci;hp=belum-dirinci | Halaman harga menyatakan akan dihentikan April 2027 |
+| s-fly | Aplikasi kontainer | runtime: Fly.io | fly-signup | kartu=ya;hp=belum-dirinci | Wajib kartu menurut dokumentasi; tidak cocok untuk no-card yes |

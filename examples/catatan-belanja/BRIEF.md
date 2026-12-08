@@ -28,4 +28,5 @@ Cloudflare Workers lewat CLI Wrangler: lingkungan lokal dan produksi, tanpa berk
 
 ## Batas
 - biaya nol; tidak menambah metode pembayaran
+- pendaftaran tanpa kartu kredit dan tanpa nomor HP (no-card dan no-phone yes)
 - tanpa data pribadi sensitif
