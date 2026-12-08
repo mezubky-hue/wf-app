@@ -1,0 +1,12 @@
+# Defaults
+
+Global settings. Override per app in the `BRIEF.md` front matter (same key). Hard limits in [`../AGENTS.md`](../AGENTS.md) are not settings.
+
+| Key | Default | Options | Effect |
+|---|---|---|---|
+| output-language | id | code | Language of human-facing artifacts (ISO 639-1); instructions stay English |
+| mode | checkpoint | checkpoint, auto | checkpoint: operator decides K1-K3. auto: agent decides K1-K2 inside the brief and cost mode (tagged auto); K3, cost increases, and any outward action stay operator-only |
+| cost-mode | zero | zero, low, full, custom | zero: every component costs 0 and cannot bill automatically. low: estimated monthly total at most `budget-usd`. full: no cap, estimate still reported. custom: per-layer rules written in the brief |
+| budget-usd | 0 | int 0-100000 | Monthly cap in USD for low and custom; zero uses 0 |
+| fact-max-age-days | 30 | int 1-365 | Maximum age of a fact's access date when used |
+| headroom | 2 | int 1-100 | Required ratio of a verified limit to the estimated peak usage (cost-mode zero, low, custom) |

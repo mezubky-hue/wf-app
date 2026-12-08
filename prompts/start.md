@@ -1,0 +1,32 @@
+# Prompts
+
+Passive templates: an agent runs one only when the operator sends it.
+
+## Build an app
+
+```text
+Build an app with this repo. Read AGENTS.md, then WORKFLOW.md. Work on ONE app only.
+
+Purpose and users: [...]
+Load (users, requests per day, data size): [...]
+Fixed choices (layer: name; any layer, optional): [...]
+Open layers (agent proposes): [...]
+UI/UX wishes (screens, flows, style): [...]
+Deploy target and method: [...]
+Cost mode: zero | low | full | custom   Budget USD/month: [...]
+Must / must not: [...]
+Mode: checkpoint | auto
+Stop at: next decision point
+```
+
+## Continue
+
+```text
+Continue apps/[slug]. Read STATE.md, run the next stage up to the nearest decision point. My decision: [...]
+```
+
+## Refresh facts
+
+```text
+Re-verify the facts in apps/[slug]/STACK.md against the official sources, update values and dates, re-run check.py app, and report what changed and whether any cost, capacity, or fixed choice is affected.
+```

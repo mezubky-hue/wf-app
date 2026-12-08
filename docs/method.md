@@ -1,0 +1,50 @@
+# Method
+
+Rules for A1-A5. Agent-facing; write artifacts in `output-language`.
+
+## Fact protocol
+
+1. Fetch the provider's official pricing, limits, quotas, and terms pages. Prefer docs over marketing pages when they differ; note conflicts.
+2. Record one row per fact: `ID | Fakta | Nilai | Sumber | Diakses`. `Nilai` holds plain digits for numbers (no separators); units go in the `Fakta` text.
+3. Behavior at a limit matters as much as the limit: hard stop, throttle, pause, or automatic billing. If a page does not say, record that (`belum-dirinci`) and treat it as a risk.
+4. Terms that gate use count as facts: commercial use, inactivity pause, regional availability, card required, auto-upgrade.
+5. Fresh means access date within `fact-max-age-days`. Stale or unverifiable facts cannot back a cost or capacity claim.
+
+## Cost modes
+
+| Mode | Rule |
+|---|---|
+| zero | Every component costs 0 USD per month; plans are `gratis` or `mandiri` (self-run, open source, no vendor bill). Every `gratis` component has cost control `batas-keras`, `jeda-otomatis`, or `tanpa-kartu`, each backed by a cited fact |
+| low | Sum of USD per month at most `budget-usd`; `gratis` components must have some cost control other than `tidak-ada` |
+| full | No cap; the estimate is still reported |
+| custom | Per-layer rules written in the brief; `budget-usd` and headroom still apply |
+
+Cost controls: `batas-keras` (service stops at the limit), `jeda-otomatis` (service pauses), `tanpa-kartu` (no payment method on the account and a paid plan needs an explicit operator action), `hanya-peringatan` (alerts only; not enough for zero), `tidak-ada`, `tidak-berlaku` (self-run).
+
+## Capacity
+
+Row: `Metrik | Puncak | Batas | Satuan | Fakta`. `Puncak` is the estimated peak from the brief's load assumptions (state the arithmetic in `Alasan`); `Batas` must equal a number in the cited fact's `Nilai`. Required ratio `Batas / Puncak` is at least `headroom` (not enforced in `full`). Use the same unit and period in `Puncak` and `Batas`.
+
+## Stack selection
+
+Per layer (frontend, runtime, data, cache, storage, auth, queue, ci-cd, observabilitas): keep fixed choices; for open layers prefer the fewest components that meet the brief, native integrations, and fewer vendors. Compare at least two candidates for each open data or runtime layer in `Alasan` using verified facts only. Examples of providers in any file are illustrations, not a closed list.
+
+## UX as text
+
+- **Screens** (`S1..`): purpose, elements, states. States include at least `normal` and `galat`; add `kosong` and `memuat` where data loads.
+- **Flows** (`U1..`): at least 3 steps joined with `->`, the screens involved, the API calls (`A..` or `-`), and the error path.
+- **Navigation:** every screen except the entry is the target of some transition.
+- **Gaya:** layout, hierarchy, tone, density in a few lines. **Aksesibilitas:** keyboard, contrast, labels, target size.
+- Key messages (empty, error, success) are written in `output-language` in the screen's elements.
+
+## Blueprint
+
+Structure is a tree of several files (config, source, assets, migrations, tests), not a single file. Data lists entities, columns, relations, indexes. API rows: `A1..`, method, path, auth (`publik`, `sesi`, `token`, `admin`), input, output, errors. Secrets: names only (`UPPER_SNAKE`), where used, where stored.
+
+## Deploy plan
+
+Environments: `lokal`, `pratinjau` (optional), `produksi`. Each command row cites its source (official docs URL with access date, or `bantuan-cli` if verified with the CLI's help in this run). Also: ordered steps (migrations before code), rollback, at least 3 smoke checks, and cost monitoring (where to watch usage and who acts at what threshold).
+
+## Build and verify
+
+One slice per flow minimum, each with a test. Gates: `tes`, `build`, `biaya` (`python3 scripts/check.py app apps/<slug>`), `rahasia` (no secret in repo; the check scans), `smoke` (against the deployed or preview URL). Evidence is a command result, not a claim.

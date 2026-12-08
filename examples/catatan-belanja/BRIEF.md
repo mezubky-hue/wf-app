@@ -1,0 +1,31 @@
+---
+slug: catatan-belanja
+status: draf
+---
+# Catatan Belanja
+
+Contoh fiktif untuk menunjukkan format; bukan keputusan nyata siapa pun.
+
+## Tujuan
+Aplikasi web kecil untuk satu keluarga mencatat daftar belanja bersama: tambah item, centang yang sudah dibeli, lihat yang selesai.
+
+## Beban
+- pengguna: 6 orang
+- permintaan: 2000 per hari pada puncak
+- data: 0.05 GB setelah beberapa tahun
+
+## Ditetapkan
+- runtime: Cloudflare Workers
+- data: Cloudflare D1
+- ci-cd: Wrangler
+
+## Terbuka
+- frontend diserahkan ke agen; asumsi: HTML dan JavaScript statis tanpa kerangka kerja berat.
+- asumsi: akses dibatasi satu token bersama, tanpa akun pengguna.
+
+## Target deploy
+Cloudflare Workers lewat CLI Wrangler: lingkungan lokal dan produksi, tanpa berkas tunggal.
+
+## Batas
+- biaya nol; tidak menambah metode pembayaran
+- tanpa data pribadi sensitif
