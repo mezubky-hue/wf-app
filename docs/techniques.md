@@ -19,6 +19,10 @@ Accessed 2026-12-07. Paraphrased; verify at the source.
 | Motion from interactions | UX sub-workflow | Interaction-triggered motion can be disabled; `prefers-reduced-motion` is a sufficient technique | https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html |
 | Relative luminance | check.py contrast | WCAG 2.2 glossary: coefficients 0.2126, 0.7152, 0.0722 and linearization threshold 0.04045 | https://www.w3.org/TR/WCAG22/ |
 
+| API risks | Backend sub-workflow | OWASP API Security Top 10 2023: ten risks API1-API10, each addressed in `KEAMANAN.md` with the exact title | https://owasp.org/API-Security/editions/2023/en/0x11-t10/ |
+| Idempotent methods | Backend sub-workflow | PUT, DELETE, and safe methods are idempotent; POST is not | https://www.rfc-editor.org/rfc/rfc9110.html |
+| Rate limiting status | Backend sub-workflow | 429 Too Many Requests; the response may include Retry-After | https://www.rfc-editor.org/rfc/rfc6585.html |
+
 ## This repo's own design choices
 
 - Mechanical cost gate (controls, estimate, headroom), traceability of capacity limits to cited fact numbers, and orphan checks are workflow controls chosen for verifiability.

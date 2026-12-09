@@ -23,9 +23,9 @@ catatan-belanja/
 ## API
 | ID | Metode | Jalur | Auth | Masukan | Keluaran | Galat |
 |---|---|---|---|---|---|---|
-| A1 | GET | /api/items | token | status (opsional) | daftar item | 401, 500 |
-| A2 | POST | /api/items | token | nama, jumlah | item baru | 400, 401, 500 |
-| A3 | PATCH | /api/items/:id | token | selesai atau nama, jumlah | item diperbarui | 400, 401, 404, 500 |
+| A1 | GET | /api/items | token | status (opsional) | daftar item | 400, 401, 429, 500 |
+| A2 | POST | /api/items | token | nama, jumlah | item baru | 400, 401, 429, 500 |
+| A3 | PATCH | /api/items/:id | token | selesai atau nama, jumlah | item diperbarui | 400, 401, 404, 429, 500 |
 
 ## Rahasia
 | Nama | Dipakai oleh | Disimpan di |

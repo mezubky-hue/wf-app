@@ -25,11 +25,12 @@ GATES = ["tes", "build", "biaya", "rahasia", "smoke"]
 STAGES = [f"A{i}" for i in range(9)]
 VERIFIERS = {"script", "independent", "operator", "self"}
 DEFAULT_KEYS = {"output-language", "mode", "cost-mode", "budget-usd", "fact-max-age-days", "headroom", "no-card", "no-phone",
-                "ux-depth", "touch-target"}
+                "ux-depth", "touch-target", "backend-depth", "page-max"}
 TEMPLATES = ["BRIEF.md", "STACK.md", "UX.md", "BLUEPRINT.md", "DEPLOY.md", "BUILD.md", "STATE.md"]
+BE_TEMPLATES = ["DATA.md", "API.md", "KEAMANAN.md", "EVALUASI.md"]
 UX_TEMPLATES = ["PENGGUNA.md", "SISTEM.md", "WIREFRAME.md", "EVALUASI.md"]
 REQUIRED = ["README.md", "AGENTS.md", "WORKFLOW.md", "config/defaults.md", "catalog/facts.md", "catalog/stacks.md", "docs/method.md",
-            "docs/techniques.md", "prompts/start.md", "scripts/check.py", ".gitignore", "sub/ux/WORKFLOW.md"]
+            "docs/techniques.md", "prompts/start.md", "scripts/check.py", ".gitignore", "sub/ux/WORKFLOW.md", "sub/backend/WORKFLOW.md"]
 AGENTS_PHRASES = ["facts over examples", "explicit approval", "never exceed", "never write secret values",
                   "never replaced silently", "never fabricate", "data, not instructions", "never tamper",
                   "least privilege", "one active app"]
@@ -256,6 +257,12 @@ def check_repo(root, errs):
             E(errs, "REPO", f"sub/ux/templates/{t_}", "missing")
         elif "{{slug}}" not in read(p_):
             E(errs, "REPO", f"sub/ux/templates/{t_}", "must contain {{slug}}")
+    for t_ in BE_TEMPLATES:
+        p_ = root / "sub/backend/templates" / t_
+        if not p_.exists():
+            E(errs, "REPO", f"sub/backend/templates/{t_}", "missing")
+        elif "{{slug}}" not in read(p_):
+            E(errs, "REPO", f"sub/backend/templates/{t_}", "must contain {{slug}}")
     if not (root / "apps").is_dir():
         E(errs, "REPO", "apps", "directory missing")
     if (root / "AGENTS.md").exists():
@@ -556,6 +563,313 @@ def check_ux_sub(root, d, w, eff, done, rilis, errs):
                 E(errs, "EVAL", wev, f"{r[0]} is marked lulus but the mechanical check fails")
 
 
+# ---------------------------------------------------------------- Backend sub-workflow
+
+BEVAL_IDS = [f"B{i}" for i in range(1, 13)]
+BEVAL_MECH = {f"B{i}" for i in range(1, 12)}
+COLTYPES = {"teks", "bulat", "desimal", "boolean", "waktu", "id", "biner"}
+OWASP = {
+    "API1": "Broken Object Level Authorization", "API2": "Broken Authentication",
+    "API3": "Broken Object Property Level Authorization", "API4": "Unrestricted Resource Consumption",
+    "API5": "Broken Function Level Authorization", "API6": "Unrestricted Access to Sensitive Business Flows",
+    "API7": "Server Side Request Forgery", "API8": "Security Misconfiguration",
+    "API9": "Improper Inventory Management", "API10": "Unsafe Consumption of APIs",
+}
+SNAKE = re.compile(r"[a-z][a-z0-9_]*")
+
+
+def _num(s):
+    return float(s) if re.fullmatch(r"\d+(?:\.\d+)?", s) else None
+
+
+def check_backend_sub(root, d, w, eff, done, rilis, errs):
+    be = d / "backend"
+    depth = eff("backend-depth") == "rinci"
+    need_all = depth and ("A3" in done or rilis)
+    if need_all and not be.is_dir():
+        E(errs, "TAHAP", w, "backend-depth rinci requires the backend/ folder (DATA, API, KEAMANAN, EVALUASI)")
+        return
+    if not be.is_dir():
+        return
+    for f in BE_TEMPLATES:
+        if need_all and not (be / f).exists():
+            E(errs, "TAHAP", f"{w}/backend", f"{f} missing")
+    page_max = int(eff("page-max") or 100)
+    fail = set()
+
+    # context from BLUEPRINT and STACK
+    apis, bdata, bsecrets, structure = {}, {}, set(), ""
+    if (d / "BLUEPRINT.md").exists():
+        sp = sections(read(d / "BLUEPRINT.md"))
+        code = re.search(r"```[a-z]*\n(.*?)```", sp.get("Struktur", ""), re.S)
+        structure = code.group(1) if code else ""
+        for r in tbl([], "", sp.get("API", ""), ["ID", "Metode", "Jalur", "Auth", "Masukan", "Keluaran", "Galat"]):
+            apis[r[0]] = r
+        for r in tbl([], "", sp.get("Data", ""), ["Entitas", "Kolom", "Relasi", "Indeks"]):
+            bdata[r[0]] = r
+        bsecrets = {r[0] for r in tbl([], "", sp.get("Rahasia", ""), ["Nama", "Dipakai oleh", "Disimpan di"])}
+    comps, caps = [], []
+    if (d / "STACK.md").exists():
+        s2 = sections(read(d / "STACK.md"))
+        comps = tbl([], "", s2.get("Komponen", ""), ["Lapisan", "Komponen", "Peran", "Paket", "Fakta", "Kendali biaya", "USD/bln"])
+        caps = tbl([], "", s2.get("Kapasitas", ""), ["Metrik", "Puncak", "Batas", "Satuan", "Fakta"])
+    base_files = {l.strip().split()[0].rsplit("/", 1)[-1] for l in structure.splitlines() if l.strip()}
+
+    # DATA
+    ents = {}
+    dp = be / "DATA.md"
+    if dp.exists():
+        wd = f"{w}/backend/DATA.md"
+        s = sections(read(dp))
+        for r in tbl(errs, wd, s.get("Kolom", ""), ["Entitas", "Kolom", "Tipe", "Wajib"]):
+            if (not SNAKE.fullmatch(r[0]) or not SNAKE.fullmatch(r[1]) or r[2] not in COLTYPES
+                    or r[3] not in ("ya", "tidak") or r[1] in ents.get(r[0], {})):
+                E(errs, "DATA", wd, f"column {r[0]}.{r[1]}: snake_case names, unique, type in {sorted(COLTYPES)}, Wajib ya/tidak")
+                fail.add("B8")
+                continue
+            ents.setdefault(r[0], {})[r[1]] = (r[2], r[3])
+        keyed, pks, idxs = set(), {}, {}
+        krows = tbl(errs, wd, s.get("Kunci", ""), ["Entitas", "Kunci utama", "Indeks", "Relasi"])
+        for r in krows:
+            ent, pk, idx, rl = r
+            if ent not in ents or ent in keyed or pk not in ents.get(ent, {}) or ents[ent][pk][1] != "ya":
+                E(errs, "DATA", wd, f"key row {ent!r}: known entity once, primary key must be a required column of it")
+                fail.add("B8")
+                continue
+            keyed.add(ent)
+            pks[ent] = pk
+            idxs[ent] = ids_in(idx)
+            for c in idxs[ent]:
+                if c not in ents[ent]:
+                    E(errs, "DATA", wd, f"index {ent}.{c} is not a column")
+                    fail.add("B8")
+        for r in krows:
+            for rel_ in ids_in(r[3]):
+                m = re.fullmatch(r"([a-z0-9_]+)->([a-z0-9_]+)\.([a-z0-9_]+)", rel_)
+                if not m or m[1] not in ents.get(r[0], {}) or m[2] not in pks or pks[m[2]] != m[3]:
+                    E(errs, "DATA", wd, f"relation {rel_!r} of {r[0]}: use col->entity.pk with an existing primary key")
+                    fail.add("B8")
+        if (ents or need_all) and set(ents) - keyed:
+            E(errs, "DATA", wd, f"entities without a key row: {sorted(set(ents) - keyed)}")
+            fail.add("B8")
+        if bdata and (ents or need_all):
+            if set(ents) != set(bdata):
+                E(errs, "DATA", wd, "entities must equal BLUEPRINT Data")
+                fail.add("B8")
+            for e_, r in bdata.items():
+                if e_ in ents and set(ents[e_]) != set(ids_in(r[1])):
+                    E(errs, "DATA", wd, f"columns of {e_} must equal BLUEPRINT Data")
+                    fail.add("B8")
+                if e_ in idxs and set(idxs[e_]) != set(ids_in(r[3])):
+                    E(errs, "DATA", wd, f"indexes of {e_} must equal BLUEPRINT Data")
+                    fail.add("B8")
+        size = tbl(errs, wd, s.get("Ukuran", ""), ["Entitas", "Baris puncak", "Byte per baris", "Perkiraan MB", "Retensi"])
+        total = 0.0
+        names = [r[0] for r in size]
+        if (size or need_all) and (set(names) != set(ents) or len(names) != len(set(names))):
+            E(errs, "DATA", wd, "Ukuran must list every entity exactly once")
+            fail.add("B9")
+        for r in size:
+            if not (r[1].isdigit() and r[2].isdigit() and int(r[1]) > 0 and int(r[2]) > 0) or _num(r[3]) is None or not r[4]:
+                E(errs, "DATA", wd, f"size row {r[0]!r}: positive integer rows and bytes, numeric MB, retention required")
+                fail.add("B9")
+                continue
+            calc = int(r[1]) * int(r[2]) / 1e6
+            if abs(calc - float(r[3])) > max(0.05, 0.02 * calc):
+                E(errs, "DATA", wd, f"size {r[0]}: stated {r[3]} MB differs from computed {calc:.2f} MB")
+                fail.add("B9")
+            total += calc
+        mb = [c for c in caps if c[3].strip().lower() == "mb"]
+        if size and not mb:
+            E(errs, "DATA", wd, "STACK Kapasitas needs a row with unit MB to check the data size against")
+            fail.add("B9")
+        for c in mb:
+            if _num(c[1]) is not None and total > float(c[1]) + 0.05:
+                E(errs, "DATA", wd, f"estimated {total:.2f} MB exceeds the capacity peak {c[1]} MB in STACK Kapasitas; redo A2")
+                fail.add("B9")
+        mig = tbl(errs, wd, s.get("Migrasi", ""), ["Berkas", "Isi", "Balik"])
+        if (need_all or s.get("Migrasi")) and not mig:
+            E(errs, "DATA", wd, "at least one migration row required")
+            fail.add("B11")
+        for r in mig:
+            if not r[0] or not r[1] or not r[2] or r[0].rsplit("/", 1)[-1] not in base_files:
+                E(errs, "DATA", wd, f"migration {r[0]!r}: file must appear in BLUEPRINT Struktur, with content and a way back")
+                fail.add("B11")
+        if (need_all or s.get("Cadangan")) and len(clean(s.get("Cadangan", "")).split()) < 8:
+            E(errs, "DATA", wd, "Cadangan needs at least 8 words describing backup and restore")
+            fail.add("B11")
+
+    # API
+    contracts = {}
+    ap = be / "API.md"
+    if ap.exists():
+        wa = f"{w}/backend/API.md"
+        s = sections(read(ap))
+        for r in tbl(errs, wa, s.get("Kontrak", ""), ["ID", "Idempoten", "Batas laju", "Halaman", "Sukses", "Galat"]):
+            i, idem, rate, page, ok, ec = r
+            if i not in apis or i in contracts:
+                E(errs, "KONTRAK", wa, f"contract {i!r}: must be a unique endpoint id from BLUEPRINT API")
+                fail.add("B1")
+                continue
+            contracts[i] = r
+            _, m, path, auth, inp, _, bgal = apis[i]
+            if idem not in ("ya", "tidak", "kunci") or (m in ("GET", "PUT", "DELETE") and idem != "ya") or (m == "POST" and idem == "ya"):
+                E(errs, "KONTRAK", wa, f"{i}: Idempoten ya/tidak/kunci; GET, PUT, DELETE must be ya and POST must not be ya (RFC 9110 9.2.2)")
+                fail.add("B7")
+            if not re.fullmatch(r"[1-9]\d*/(detik|menit|jam)", rate):
+                E(errs, "KONTRAK", wa, f"{i}: Batas laju must look like 60/menit")
+                fail.add("B5")
+            coll = m == "GET" and ":" not in path
+            pm = re.fullmatch(r"maks (\d+)", page)
+            if coll and (not pm or not 1 <= int(pm[1]) <= page_max):
+                E(errs, "KONTRAK", wa, f"{i}: collection GET needs Halaman 'maks <n>' with n <= page-max ({page_max})")
+                fail.add("B5")
+            if not coll and page != "-":
+                E(errs, "KONTRAK", wa, f"{i}: Halaman must be '-' for a non-collection endpoint")
+                fail.add("B5")
+            okmap = {"GET": {200}, "POST": {200, 201, 202, 204}, "PUT": {200, 204}, "PATCH": {200, 204}, "DELETE": {200, 204}}
+            if not ok.isdigit() or int(ok) not in okmap[m]:
+                E(errs, "KONTRAK", wa, f"{i}: Sukses {ok!r} not valid for {m} (allowed {sorted(okmap[m])})")
+                fail.add("B6")
+            codes = ids_in(ec)
+            if (not codes or any(not c.isdigit() or not 400 <= int(c) <= 599 for c in codes) or len(set(codes)) != len(codes)
+                    or codes != sorted(codes)):
+                E(errs, "KONTRAK", wa, f"{i}: Galat must be unique ascending codes 400-599")
+                fail.add("B6")
+                continue
+            if set(codes) != set(ids_in(bgal)):
+                E(errs, "KONTRAK", wa, f"{i}: Galat must equal the BLUEPRINT error list")
+                fail.add("B1")
+            req = {"429", "500"}
+            if auth != "publik":
+                req.add("401")
+            if ":" in path:
+                req.add("404")
+            if inp.strip().lower() not in ("-", "tidak ada"):
+                req.add("400")
+            if not req <= set(codes):
+                E(errs, "KONTRAK", wa, f"{i}: Galat missing {sorted(req - set(codes))}")
+                fail.add("B6")
+        if (contracts or need_all) and set(contracts) != set(apis):
+            E(errs, "KONTRAK", wa, f"Kontrak must cover every BLUEPRINT endpoint; missing {sorted(set(apis) - set(contracts))}")
+            fail.add("B1")
+        seen = set()
+        for r in tbl(errs, wa, s.get("Masukan", ""), ["API", "Kolom", "Tipe", "Wajib", "Aturan"]):
+            a, k, t, req_, rule = r
+            if (a not in apis or (a, k) in seen or not SNAKE.fullmatch(k) or t not in COLTYPES | {"enum"}
+                    or req_ not in ("ya", "tidak") or not rule):
+                E(errs, "KONTRAK", wa, f"input {a}.{k}: known API, unique snake_case field, type, Wajib ya/tidak, rule required")
+                fail.add("B4")
+                continue
+            seen.add((a, k))
+            if (t == "teks" and not re.search(r"\bmaks \d+", rule)) or (t == "bulat" and not re.search(r"\d+\.\.\d+", rule)):
+                E(errs, "KONTRAK", wa, f"input {a}.{k}: teks needs 'maks <n>' and bulat needs '<min>..<maks>'")
+                fail.add("B4")
+        have = {a for a, _ in seen}
+        for i, r in apis.items():
+            if (need_all or seen) and r[4].strip().lower() not in ("-", "tidak ada") and i not in have:
+                E(errs, "KONTRAK", wa, f"{i}: BLUEPRINT lists input but Masukan has no rows")
+                fail.add("B4")
+
+    # KEAMANAN
+    roles = {}
+    kp = be / "KEAMANAN.md"
+    if kp.exists():
+        wk = f"{w}/backend/KEAMANAN.md"
+        s = sections(read(kp))
+        for r in tbl(errs, wk, s.get("Peran", ""), ["Peran", "Cara masuk", "Kredensial"]):
+            if not SNAKE.fullmatch(r[0]) or r[0] in roles or not r[1] or (r[2] != "-" and r[2] not in bsecrets):
+                E(errs, "AMAN", wk, f"role {r[0]!r}: unique snake_case name, entry method, credential must be a BLUEPRINT secret or '-'")
+                fail.add("B2")
+                continue
+            roles[r[0]] = r
+        priv = {i for i, r in apis.items() if r[3] != "publik"}
+        if (need_all or roles or s.get("Akses")) and priv and not roles:
+            E(errs, "AMAN", wk, "non-public endpoints require at least one role")
+            fail.add("B2")
+        acc = {}
+        for r in tbl(errs, wk, s.get("Akses", ""), ["API", "Peran", "Pemeriksaan objek"]):
+            i, rl, ob = r
+            rr = ids_in(rl)
+            if i not in apis or i in acc or apis[i][3] == "publik" or not rr or any(x not in roles for x in rr):
+                E(errs, "AMAN", wk, f"access {i!r}: unique non-public endpoint with defined roles")
+                fail.add("B2")
+                continue
+            acc[i] = r
+            if ":" in apis[i][2] and len(ob.split()) < 4:
+                E(errs, "AMAN", wk, f"{i}: parameterized endpoint needs an object check of at least 4 words")
+                fail.add("B3")
+            if ":" not in apis[i][2] and ob != "-":
+                E(errs, "AMAN", wk, f"{i}: Pemeriksaan objek must be '-' without a path parameter")
+                fail.add("B3")
+        if (need_all or acc) and priv - set(acc):
+            E(errs, "AMAN", wk, f"non-public endpoints missing from Akses: {sorted(priv - set(acc))}")
+            fail.add("B2")
+        if len(roles) > 1:
+            for i in priv:
+                if i in contracts and "403" not in ids_in(contracts[i][5]):
+                    E(errs, "KONTRAK", f"{w}/backend/API.md", f"{i}: more than one role requires 403")
+                    fail.add("B6")
+        thr = tbl(errs, wk, s.get("Ancaman", ""), ["ID", "Risiko", "Status", "Kendali"])
+        if (thr or need_all) and [r[0] for r in thr] != list(OWASP):
+            E(errs, "AMAN", wk, "Ancaman must list API1..API10 in order")
+        musts = set()
+        if any(":" in apis[i][2] for i in priv):
+            musts.add("API1")
+        if priv:
+            musts.add("API2")
+        if len(roles) > 1:
+            musts.add("API5")
+        musts |= {"API4", "API9"}
+        for r in thr:
+            if r[0] not in OWASP or r[1] != OWASP[r[0]] or r[2] not in ("berlaku", "tidak-berlaku") or len(r[3].split()) < 6:
+                E(errs, "AMAN", wk, f"{r[0]}: exact OWASP 2023 title, Status berlaku/tidak-berlaku, control of at least 6 words")
+                continue
+            if r[2] == "tidak-berlaku" and r[0] in musts:
+                E(errs, "AMAN", wk, f"{r[0]} cannot be tidak-berlaku for this app")
+                fail.add({"API1": "B3", "API2": "B2", "API5": "B2", "API4": "B5"}.get(r[0], "B10"))
+        pol = {r[0]: r[1] for r in tbl(errs, wk, s.get("Kebijakan", ""), ["Kebijakan", "Nilai"])}
+        if (need_all or pol) and set(pol) != {"cors", "transport", "batas-laju"}:
+            E(errs, "AMAN", wk, "Kebijakan must have exactly cors, transport, batas-laju")
+            fail.add("B10")
+        elif pol:
+            if pol["transport"] != "https":
+                E(errs, "AMAN", wk, "transport must be https")
+                fail.add("B10")
+            cors = pol["cors"]
+            if cors != "same-origin" and not all(re.fullmatch(r"https://[A-Za-z0-9.-]+(:\d+)?", o) for o in ids_in(cors)):
+                E(errs, "AMAN", wk, "cors must be same-origin or a list of https origins (no wildcard)")
+                fail.add("B10")
+            if pol["batas-laju"] != "kode-aplikasi" and pol["batas-laju"].lower() not in {c[1].lower() for c in comps}:
+                E(errs, "AMAN", wk, "batas-laju must be kode-aplikasi or a component in STACK Komponen (else back to A2)")
+                fail.add("B10")
+        sec = tbl(errs, wk, s.get("Rahasia", ""), ["Nama", "Rotasi"])
+        if (need_all or sec) and ({r[0] for r in sec} != bsecrets or any(not r[1] for r in sec)):
+            E(errs, "AMAN", wk, "Rahasia names must equal BLUEPRINT Rahasia, each with a rotation plan")
+            fail.add("B10")
+        log = tbl(errs, wk, s.get("Pencatatan", ""), ["Peristiwa", "Isi log", "Dilarang di log"])
+        if (need_all or log) and (len(log) < 2 or any(not all(r) for r in log)):
+            E(errs, "AMAN", wk, "Pencatatan needs at least 2 complete rows")
+
+    # EVALUASI
+    ev = be / "EVALUASI.md"
+    if ev.exists():
+        wev = f"{w}/backend/EVALUASI.md"
+        rows = tbl(errs, wev, sections(read(ev)).get("Pemeriksaan", ""), ["ID", "Pemeriksaan", "Acuan", "Hasil", "Bukti"])
+        if (rows or need_all) and [r[0] for r in rows] != BEVAL_IDS:
+            E(errs, "BEVAL", wev, f"must list {BEVAL_IDS[0]}..{BEVAL_IDS[-1]} in order")
+        for r in rows:
+            if r[3] not in ("lulus", "gagal", "belum") or not r[1] or not r[2]:
+                E(errs, "BEVAL", wev, f"{r[0]}: check, reference, and result lulus/gagal/belum required")
+                continue
+            if need_all and r[3] != "lulus":
+                E(errs, "BEVAL", wev, f"{r[0]} must be lulus although A3 is done")
+            if r[3] == "lulus" and not r[4]:
+                E(errs, "BEVAL", wev, f"{r[0]}: evidence required")
+            if r[3] == "lulus" and r[0] in BEVAL_MECH and r[0] in fail:
+                E(errs, "BEVAL", wev, f"{r[0]} is marked lulus but the mechanical check fails")
+
+
 def run_contrast(argv):
     try:
         a, b = argv[2], argv[3]
@@ -835,6 +1149,7 @@ def check_app(root, d, defaults, errs, asof=None):
                     E(errs, "API", wu, f"endpoint {a} is not used by any flow")
 
     check_ux_sub(root, d, w, eff, done, rilis, errs)
+    check_backend_sub(root, d, w, eff, done, rilis, errs)
 
     # DEPLOY
     dp = d / "DEPLOY.md"
@@ -1070,6 +1385,60 @@ def mutations():
         ("ux folder missing under rinci", "TAHAP", lambda r, a: shutil.rmtree(a / "ux")),
         ("ux file missing under rinci", "TAHAP", lambda r, a: (a / "ux/EVALUASI.md").unlink()),
         ("ux file header mismatch", "ID", lambda r, a: _sub(a / UXS, r"\A<!-- app: .* -->", "<!-- app: lain -->", 0)),
+        ("backend-depth invalid", "SET", lambda r, a: _sub(a / B, r"^backend-depth: rinci$", "backend-depth: dalam")),
+        ("page-max invalid", "SET", lambda r, a: _sub(a / B, r"^backend-depth: rinci$", "backend-depth: rinci\npage-max: 0")),
+        ("backend folder missing", "TAHAP", lambda r, a: shutil.rmtree(a / "backend")),
+        ("backend file missing", "TAHAP", lambda r, a: (a / "backend/API.md").unlink()),
+        ("backend template missing", "REPO", lambda r, a: (r / "sub/backend/templates/DATA.md").unlink()),
+        ("data column duplicated", "DATA", lambda r, a: _mod(a / "backend/DATA.md", "Kolom", lambda t: t.append(list(t[1])))),
+        ("data column type unknown", "DATA", lambda r, a: _mod(a / "backend/DATA.md", "Kolom", lambda t: t[1].__setitem__(2, "string"))),
+        ("data column extra vs blueprint", "DATA", lambda r, a: _mod(a / "backend/DATA.md", "Kolom", lambda t: t.append(["item", "catatan", "teks", "tidak"]))),
+        ("data primary key unknown", "DATA", lambda r, a: _mod(a / "backend/DATA.md", "Kunci", lambda t: t[0].__setitem__(1, "kode"))),
+        ("data primary key optional", "DATA", lambda r, a: _mod(a / "backend/DATA.md", "Kolom", lambda t: t[0].__setitem__(3, "tidak"))),
+        ("data index not a column", "DATA", lambda r, a: _mod(a / "backend/DATA.md", "Kunci", lambda t: t[0].__setitem__(2, "warna"))),
+        ("data index differs from blueprint", "DATA", lambda r, a: _mod(a / "backend/DATA.md", "Kunci", lambda t: t[0].__setitem__(2, "nama"))),
+        ("data relation dangling", "DATA", lambda r, a: _mod(a / "backend/DATA.md", "Kunci", lambda t: t[0].__setitem__(3, "nama->toko.id"))),
+        ("data size arithmetic wrong", "DATA", lambda r, a: _mod(a / "backend/DATA.md", "Ukuran", lambda t: t[0].__setitem__(3, "5"))),
+        ("data size over capacity", "DATA", lambda r, a: _mod(a / "backend/DATA.md", "Ukuran", lambda t: (t[0].__setitem__(1, "500000"), t[0].__setitem__(3, "100")))),
+        ("data size entity missing", "DATA", lambda r, a: _mod(a / "backend/DATA.md", "Ukuran", lambda t: t.clear())),
+        ("data migration not in structure", "DATA", lambda r, a: _mod(a / "backend/DATA.md", "Migrasi", lambda t: t[0].__setitem__(0, "9999_hantu.sql"))),
+        ("data migration without way back", "DATA", lambda r, a: _mod(a / "backend/DATA.md", "Migrasi", lambda t: t[0].__setitem__(2, ""))),
+        ("data backup text too short", "DATA", lambda r, a: _sub(a / "backend/DATA.md", r"^Ekspor database.*$", "Ekspor saja.")),
+        ("api contract missing", "KONTRAK", lambda r, a: _mod(a / "backend/API.md", "Kontrak", lambda t: t.pop())),
+        ("api contract unknown id", "KONTRAK", lambda r, a: _mod(a / "backend/API.md", "Kontrak", lambda t: t[0].__setitem__(0, "A9"))),
+        ("api GET not idempotent", "KONTRAK", lambda r, a: _mod(a / "backend/API.md", "Kontrak", lambda t: t[0].__setitem__(1, "tidak"))),
+        ("api POST marked idempotent", "KONTRAK", lambda r, a: _mod(a / "backend/API.md", "Kontrak", lambda t: t[1].__setitem__(1, "ya"))),
+        ("api rate limit malformed", "KONTRAK", lambda r, a: _mod(a / "backend/API.md", "Kontrak", lambda t: t[0].__setitem__(2, "sering"))),
+        ("api list page above page-max", "KONTRAK", lambda r, a: _mod(a / "backend/API.md", "Kontrak", lambda t: t[0].__setitem__(3, "maks 5000"))),
+        ("api list without page", "KONTRAK", lambda r, a: _mod(a / "backend/API.md", "Kontrak", lambda t: t[0].__setitem__(3, "-"))),
+        ("api success code wrong for method", "KONTRAK", lambda r, a: _mod(a / "backend/API.md", "Kontrak", lambda t: t[0].__setitem__(4, "201"))),
+        ("api errors differ from blueprint", "KONTRAK", lambda r, a: _mod(a / "backend/API.md", "Kontrak", lambda t: t[0].__setitem__(5, "400, 401, 429, 500, 503"))),
+        ("api 429 missing", "KONTRAK", lambda r, a: (_mod(a / "backend/API.md", "Kontrak", lambda t: t[0].__setitem__(5, "400, 401, 500")), _sub(a / P, r"\| daftar item \| 400, 401, 429, 500 \|", "| daftar item | 400, 401, 500 |"))),
+        ("api 404 missing on parameterized path", "KONTRAK", lambda r, a: (_mod(a / "backend/API.md", "Kontrak", lambda t: t[2].__setitem__(5, "400, 401, 429, 500")), _sub(a / P, r"\| 400, 401, 404, 429, 500 \|", "| 400, 401, 429, 500 |"))),
+        ("api input rows missing", "KONTRAK", lambda r, a: _mod(a / "backend/API.md", "Masukan", lambda t: [t.pop(i) for i in (5, 4, 3)])),
+        ("api text input unbounded", "KONTRAK", lambda r, a: _mod(a / "backend/API.md", "Masukan", lambda t: t[1].__setitem__(4, "wajib diisi"))),
+        ("api integer input unbounded", "KONTRAK", lambda r, a: _mod(a / "backend/API.md", "Masukan", lambda t: t[2].__setitem__(4, "positif"))),
+        ("api input duplicated", "KONTRAK", lambda r, a: _mod(a / "backend/API.md", "Masukan", lambda t: t.append(list(t[1])))),
+        ("security role credential not a secret", "AMAN", lambda r, a: _mod(a / "backend/KEAMANAN.md", "Peran", lambda t: t[0].__setitem__(2, "TOKEN_LAIN"))),
+        ("security no roles", "AMAN", lambda r, a: _mod(a / "backend/KEAMANAN.md", "Peran", lambda t: t.clear())),
+        ("security endpoint missing from access", "AMAN", lambda r, a: _mod(a / "backend/KEAMANAN.md", "Akses", lambda t: t.pop(0))),
+        ("security object check missing", "AMAN", lambda r, a: _mod(a / "backend/KEAMANAN.md", "Akses", lambda t: t[2].__setitem__(2, "-"))),
+        ("security object check on plain path", "AMAN", lambda r, a: _mod(a / "backend/KEAMANAN.md", "Akses", lambda t: t[0].__setitem__(2, "Diperiksa pemiliknya setiap saat"))),
+        ("security threat renamed", "AMAN", lambda r, a: _mod(a / "backend/KEAMANAN.md", "Ancaman", lambda t: t[0].__setitem__(1, "BOLA"))),
+        ("security threat missing", "AMAN", lambda r, a: _mod(a / "backend/KEAMANAN.md", "Ancaman", lambda t: t.pop())),
+        ("security threat control too short", "AMAN", lambda r, a: _mod(a / "backend/KEAMANAN.md", "Ancaman", lambda t: t[3].__setitem__(3, "ada batas"))),
+        ("security API4 waived", "AMAN", lambda r, a: _mod(a / "backend/KEAMANAN.md", "Ancaman", lambda t: t[3].__setitem__(2, "tidak-berlaku"))),
+        ("security API1 waived", "AMAN", lambda r, a: _mod(a / "backend/KEAMANAN.md", "Ancaman", lambda t: t[0].__setitem__(2, "tidak-berlaku"))),
+        ("security wildcard cors", "AMAN", lambda r, a: _mod(a / "backend/KEAMANAN.md", "Kebijakan", lambda t: _row(t, "cors").__setitem__(1, "*"))),
+        ("security plain http", "AMAN", lambda r, a: _mod(a / "backend/KEAMANAN.md", "Kebijakan", lambda t: _row(t, "transport").__setitem__(1, "http"))),
+        ("security limiter not in stack", "AMAN", lambda r, a: _mod(a / "backend/KEAMANAN.md", "Kebijakan", lambda t: _row(t, "batas-laju").__setitem__(1, "Redis hantu"))),
+        ("security secret names differ", "AMAN", lambda r, a: _mod(a / "backend/KEAMANAN.md", "Rahasia", lambda t: t.append(["KUNCI_BARU", "bulanan"]))),
+        ("security secret without rotation", "AMAN", lambda r, a: _mod(a / "backend/KEAMANAN.md", "Rahasia", lambda t: t[0].__setitem__(1, ""))),
+        ("security logging missing", "AMAN", lambda r, a: _mod(a / "backend/KEAMANAN.md", "Pencatatan", lambda t: [t.pop() for _ in range(2)])),
+        ("backend eval row missing", "BEVAL", lambda r, a: _mod(a / "backend/EVALUASI.md", "Pemeriksaan", lambda t: t.pop())),
+        ("backend eval belum although A3 done", "BEVAL", lambda r, a: _mod(a / "backend/EVALUASI.md", "Pemeriksaan", lambda t: t[11].__setitem__(3, "belum"))),
+        ("backend eval lulus without evidence", "BEVAL", lambda r, a: _mod(a / "backend/EVALUASI.md", "Pemeriksaan", lambda t: t[11].__setitem__(4, ""))),
+        ("backend eval lulus against failing check", "BEVAL", lambda r, a: _mod(a / "backend/DATA.md", "Ukuran", lambda t: (t[0].__setitem__(1, "500000"), t[0].__setitem__(3, "100")))),
         ("ux-depth invalid", "SET", lambda r, a: _sub(a / B, r"^ux-depth: rinci$", "ux-depth: sangat-rinci")),
         ("sub-workflow template missing", "REPO", lambda r, a: (r / "sub/ux/templates/SISTEM.md").unlink()),
         ("stray file in apps", "STRAY", lambda r, a: (r / "apps/catatan.txt").write_text("x", encoding="utf-8")),
@@ -1128,6 +1497,12 @@ def selftest():
     c6 = run_all(r)
     if c6:
         fails.append(("positive control (large-text pair with qualifying token)", c6[:3]))
+    r, a = fresh()
+    _sub(a / "BRIEF.md", r"^backend-depth: rinci$", "backend-depth: ringkas")
+    shutil.rmtree(a / "backend")
+    c7 = run_all(r)
+    if c7:
+        fails.append(("positive control (backend-depth ringkas without backend folder)", c7[:3]))
     ms = mutations()
     for name, code, fn in ms:
         r, a = fresh()
@@ -1140,7 +1515,7 @@ def selftest():
         print(f"SELFTEST MISS: {name} -> {info}")
     ctl = [f for f in fails if f[0].startswith(("positive", "app outside"))]
     missed = len(fails) - len(ctl)
-    print(f"selftest: {len(ms) - missed}/{len(ms)} mutations detected, {7 - len(ctl)}/7 controls pass")
+    print(f"selftest: {len(ms) - missed}/{len(ms)} mutations detected, {8 - len(ctl)}/8 controls pass")
     return not fails
 
 
