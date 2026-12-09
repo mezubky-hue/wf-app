@@ -583,6 +583,7 @@ OWASP = {
     "API9": "Improper Inventory Management", "API10": "Unsafe Consumption of APIs",
 }
 SNAKE = re.compile(r"[a-z][a-z0-9_]*")
+SIZE_UNITS = {"mb": 1.0, "gb": 1000.0, "mib": 1.048576, "gib": 1073.741824}
 
 
 def _num(s):
@@ -686,23 +687,23 @@ def check_backend_sub(root, d, w, eff, done, rilis, errs):
                 E(errs, "DATA", wd, f"size {r[0]}: stated {r[3]} MB differs from computed {calc:.2f} MB")
                 fail.add("B9")
             total += calc
-        mb = [c for c in caps if c[3].strip().lower() == "mb"]
+        mb = [(c, SIZE_UNITS[c[3].strip().lower()]) for c in caps if c[3].strip().lower() in SIZE_UNITS]
         if size and not mb:
-            E(errs, "DATA", wd, "STACK Kapasitas needs a row with unit MB to check the data size against")
+            E(errs, "DATA", wd, f"STACK Kapasitas needs a row with a size unit {sorted(SIZE_UNITS)} to check the data size against")
             fail.add("B9")
-        for c in mb:
-            if _num(c[1]) is not None and total > float(c[1]) + 0.05:
-                E(errs, "DATA", wd, f"estimated {total:.2f} MB exceeds the capacity peak {c[1]} MB in STACK Kapasitas; redo A2")
+        for c, k in mb:
+            if _num(c[1]) is not None and total > float(c[1]) * k + 0.05:
+                E(errs, "DATA", wd, f"estimated {total:.2f} MB exceeds the capacity peak {c[1]} {c[3]} in STACK Kapasitas; redo A2")
                 fail.add("B9")
         mig = tbl(errs, wd, s.get("Migrasi", ""), ["Berkas", "Isi", "Balik"])
-        if (need_all or s.get("Migrasi")) and not mig:
+        if need_all and not mig:
             E(errs, "DATA", wd, "at least one migration row required")
             fail.add("B11")
         for r in mig:
             if not r[0] or not r[1] or not r[2] or r[0].rsplit("/", 1)[-1] not in base_files:
                 E(errs, "DATA", wd, f"migration {r[0]!r}: file must appear in BLUEPRINT Struktur, with content and a way back")
                 fail.add("B11")
-        if (need_all or s.get("Cadangan")) and len(clean(s.get("Cadangan", "")).split()) < 8:
+        if (need_all or clean(s.get("Cadangan", ""))) and len(clean(s.get("Cadangan", "")).split()) < 8:
             E(errs, "DATA", wd, "Cadangan needs at least 8 words describing backup and restore")
             fail.add("B11")
 
@@ -829,6 +830,8 @@ def check_backend_sub(root, d, w, eff, done, rilis, errs):
             musts.add("API5")
         musts |= {"API4", "API9"}
         for r in thr:
+            if not need_all and not r[2] and not r[3]:
+                continue
             if r[0] not in OWASP or r[1] != OWASP[r[0]] or r[2] not in ("berlaku", "tidak-berlaku") or len(r[3].split()) < 6:
                 E(errs, "AMAN", wk, f"{r[0]}: exact OWASP 2023 title, Status berlaku/tidak-berlaku, control of at least 6 words")
                 continue
@@ -836,6 +839,8 @@ def check_backend_sub(root, d, w, eff, done, rilis, errs):
                 E(errs, "AMAN", wk, f"{r[0]} cannot be tidak-berlaku for this app")
                 fail.add({"API1": "B3", "API2": "B2", "API5": "B2", "API4": "B5"}.get(r[0], "B10"))
         pol = {r[0]: r[1] for r in tbl(errs, wk, s.get("Kebijakan", ""), ["Kebijakan", "Nilai"])}
+        if not need_all and not any(pol.values()):
+            pol = {}
         if (need_all or pol) and set(pol) != {"cors", "transport", "batas-laju"}:
             E(errs, "AMAN", wk, "Kebijakan must have exactly cors, transport, batas-laju")
             fail.add("B10")
@@ -1069,6 +1074,8 @@ def check_frontend_sub(root, d, w, eff, done, rilis, errs):
             E(errs, "FRONT", wa, "Anggaran must have exactly aset-total, lcp, inp, cls")
             fail.add("F6")
         for k, r in bud.items():
+            if not need_all and not r[1]:
+                continue
             v = _num(r[1])
             if v is None or v <= 0:
                 E(errs, "FRONT", wa, f"budget {k}: positive number required")
@@ -1084,7 +1091,7 @@ def check_frontend_sub(root, d, w, eff, done, rilis, errs):
                     E(errs, "FRONT", wa, f"assets sum to {total:g} kB, above the budget {r[1]} kB")
                     fail.add("F5")
         sup = tbl(errs, wa, s.get("Dukungan", ""), ["Lingkungan", "Cara uji"])
-        if (need_all or s.get("Dukungan")) and (not sup or any(not all(r) for r in sup)):
+        if (need_all or sup) and (not sup or any(not all(r) for r in sup)):
             E(errs, "FRONT", wa, "Dukungan needs at least one complete row")
 
     # EVALUASI
@@ -1220,7 +1227,7 @@ def check_app(root, d, defaults, errs, asof=None):
         wk = f"{w}/STACK.md"
         fm2, body2 = frontmatter(read(sk))
         diperiksa = pdate(fm2.get("diperiksa", ""))
-        if diperiksa is None:
+        if diperiksa is None and ("A1" in done or rilis or table(sections(body2).get("Fakta", ""))[1]):
             E(errs, "FAKTA", wk, "front matter 'diperiksa' (YYYY-MM-DD) required")
         eff_asof = asof if asof is not None else diperiksa
         s2 = sections(body2)
@@ -1720,6 +1727,8 @@ def mutations():
         ("frontend eval belum although A5 done", "FEVAL", lambda r, a: _mod(a / "frontend/EVALUASI.md", "Pemeriksaan", lambda t: t[9].__setitem__(3, "belum"))),
         ("frontend eval lulus without evidence", "FEVAL", lambda r, a: _mod(a / "frontend/EVALUASI.md", "Pemeriksaan", lambda t: t[9].__setitem__(4, ""))),
         ("frontend eval lulus against failing check", "FEVAL", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Aset", lambda t: t[1].__setitem__(1, "90"))),
+        ("diperiksa missing although facts exist", "FAKTA", lambda r, a: _sub(a / S, r"^diperiksa: .*$", "diperiksa:")),
+        ("data size over capacity in GB", "DATA", lambda r, a: (_mod(a / S, "Kapasitas", lambda t: (_row(t, "Ukuran database D1").__setitem__(3, "GB"), _row(t, "Ukuran database D1").__setitem__(1, "0.01"))), )),
         ("ux-depth invalid", "SET", lambda r, a: _sub(a / B, r"^ux-depth: rinci$", "ux-depth: sangat-rinci")),
         ("sub-workflow template missing", "REPO", lambda r, a: (r / "sub/ux/templates/SISTEM.md").unlink()),
         ("stray file in apps", "STRAY", lambda r, a: (r / "apps/catatan.txt").write_text("x", encoding="utf-8")),
@@ -1795,6 +1804,11 @@ def selftest():
     c9 = run_all(r)
     if c9:
         fails.append(("positive control (polling every 60 s within capacity)", c9[:3]))
+    r, a = fresh()
+    _mod(a / "STACK.md", "Kapasitas", lambda t: (_row(t, "Ukuran database D1").__setitem__(3, "GB"), _row(t, "Ukuran database D1").__setitem__(1, "0.05"), _row(t, "Ukuran database D1").__setitem__(2, "0.5")))
+    c10 = [e for e in run_all(r) if e.startswith("[DATA]")]
+    if c10:
+        fails.append(("positive control (capacity stated in GB, data fits)", c10[:3]))
     ms = mutations()
     for name, code, fn in ms:
         r, a = fresh()
@@ -1807,7 +1821,7 @@ def selftest():
         print(f"SELFTEST MISS: {name} -> {info}")
     ctl = [f for f in fails if f[0].startswith(("positive", "app outside"))]
     missed = len(fails) - len(ctl)
-    print(f"selftest: {len(ms) - missed}/{len(ms)} mutations detected, {10 - len(ctl)}/10 controls pass")
+    print(f"selftest: {len(ms) - missed}/{len(ms)} mutations detected, {11 - len(ctl)}/11 controls pass")
     return not fails
 
 
