@@ -23,6 +23,8 @@ Accessed 2026-12-07. Paraphrased; verify at the source.
 | Idempotent methods | Backend sub-workflow | PUT, DELETE, and safe methods are idempotent; POST is not | https://www.rfc-editor.org/rfc/rfc9110.html |
 | Rate limiting status | Backend sub-workflow | 429 Too Many Requests; the response may include Retry-After | https://www.rfc-editor.org/rfc/rfc6585.html |
 
+| Core Web Vitals | Frontend sub-workflow | "Good" at the 75th percentile: LCP 2.5 s or less, INP 200 ms or less, CLS 0.1 or less | https://web.dev/articles/vitals |
+
 ## This repo's own design choices
 
 - Mechanical cost gate (controls, estimate, headroom), traceability of capacity limits to cited fact numbers, and orphan checks are workflow controls chosen for verifiability.

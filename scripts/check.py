@@ -25,12 +25,13 @@ GATES = ["tes", "build", "biaya", "rahasia", "smoke"]
 STAGES = [f"A{i}" for i in range(9)]
 VERIFIERS = {"script", "independent", "operator", "self"}
 DEFAULT_KEYS = {"output-language", "mode", "cost-mode", "budget-usd", "fact-max-age-days", "headroom", "no-card", "no-phone",
-                "ux-depth", "touch-target", "backend-depth", "page-max"}
+                "ux-depth", "touch-target", "backend-depth", "page-max", "frontend-depth"}
 TEMPLATES = ["BRIEF.md", "STACK.md", "UX.md", "BLUEPRINT.md", "DEPLOY.md", "BUILD.md", "STATE.md"]
+FE_TEMPLATES = ["ARSITEKTUR.md", "EVALUASI.md"]
 BE_TEMPLATES = ["DATA.md", "API.md", "KEAMANAN.md", "EVALUASI.md"]
 UX_TEMPLATES = ["PENGGUNA.md", "SISTEM.md", "WIREFRAME.md", "EVALUASI.md"]
 REQUIRED = ["README.md", "AGENTS.md", "WORKFLOW.md", "config/defaults.md", "catalog/facts.md", "catalog/stacks.md", "docs/method.md",
-            "docs/techniques.md", "prompts/start.md", "scripts/check.py", ".gitignore", "sub/ux/WORKFLOW.md", "sub/backend/WORKFLOW.md"]
+            "docs/techniques.md", "prompts/start.md", "scripts/check.py", ".gitignore", "sub/ux/WORKFLOW.md", "sub/backend/WORKFLOW.md", "sub/frontend/WORKFLOW.md"]
 AGENTS_PHRASES = ["facts over examples", "explicit approval", "never exceed", "never write secret values",
                   "never replaced silently", "never fabricate", "data, not instructions", "never tamper",
                   "least privilege", "one active app"]
@@ -263,6 +264,12 @@ def check_repo(root, errs):
             E(errs, "REPO", f"sub/backend/templates/{t_}", "missing")
         elif "{{slug}}" not in read(p_):
             E(errs, "REPO", f"sub/backend/templates/{t_}", "must contain {{slug}}")
+    for t_ in FE_TEMPLATES:
+        p_ = root / "sub/frontend/templates" / t_
+        if not p_.exists():
+            E(errs, "REPO", f"sub/frontend/templates/{t_}", "missing")
+        elif "{{slug}}" not in read(p_):
+            E(errs, "REPO", f"sub/frontend/templates/{t_}", "must contain {{slug}}")
     if not (root / "apps").is_dir():
         E(errs, "REPO", "apps", "directory missing")
     if (root / "AGENTS.md").exists():
@@ -870,6 +877,235 @@ def check_backend_sub(root, d, w, eff, done, rilis, errs):
                 E(errs, "BEVAL", wev, f"{r[0]} is marked lulus but the mechanical check fails")
 
 
+# ---------------------------------------------------------------- Frontend sub-workflow
+
+FEVAL_IDS = [f"F{i}" for i in range(1, 11)]
+FEVAL_MECH = {f"F{i}" for i in range(1, 10)}
+CWV = {"lcp": 2500.0, "inp": 200.0, "cls": 0.1}
+TEMPAT = {"server", "memori", "url", "penyimpanan-lokal", "cookie"}
+
+
+def check_frontend_sub(root, d, w, eff, done, rilis, errs):
+    fe = d / "frontend"
+    depth = eff("frontend-depth") == "rinci"
+    need_all = depth and ("A5" in done or rilis)
+    if need_all and not fe.is_dir():
+        E(errs, "TAHAP", w, "frontend-depth rinci requires the frontend/ folder (ARSITEKTUR, EVALUASI)")
+        return
+    if not fe.is_dir():
+        return
+    for f in FE_TEMPLATES:
+        if need_all and not (fe / f).exists():
+            E(errs, "TAHAP", f"{w}/frontend", f"{f} missing")
+    fail = set()
+    headroom = float(eff("headroom") or 1)
+
+    # context
+    apis, structure, screens, flows, dcomps = {}, "", {}, {}, {}
+    if (d / "BLUEPRINT.md").exists():
+        sp = sections(read(d / "BLUEPRINT.md"))
+        code = re.search(r"```[a-z]*\n(.*?)```", sp.get("Struktur", ""), re.S)
+        structure = code.group(1) if code else ""
+        for r in tbl([], "", sp.get("API", ""), ["ID", "Metode", "Jalur", "Auth", "Masukan", "Keluaran", "Galat"]):
+            apis[r[0]] = r
+    if (d / "UX.md").exists():
+        su = sections(read(d / "UX.md"))
+        for r in tbl([], "", su.get("Layar", ""), ["ID", "Layar", "Tujuan", "Elemen", "Keadaan"]):
+            screens[r[0]] = set(ids_in(r[4]))
+        for r in tbl([], "", su.get("Aliran", ""), ["ID", "Aliran", "Langkah", "Layar", "API", "Galat"]):
+            flows[r[0]] = (set(ids_in(r[3])), set(ids_in(r[4])))
+    if (d / "ux/SISTEM.md").exists():
+        for r in tbl([], "", sections(read(d / "ux/SISTEM.md")).get("Komponen", ""), ["Komponen", "Interaktif", "Keadaan", "Token", "Target", "Akses"]):
+            dcomps[r[0]] = r[1] == "ya"
+    caps = []
+    if (d / "STACK.md").exists():
+        caps = tbl([], "", sections(read(d / "STACK.md")).get("Kapasitas", ""), ["Metrik", "Puncak", "Batas", "Satuan", "Fakta"])
+    users = None
+    if (d / "BRIEF.md").exists():
+        m = re.search(r"^- pengguna: (\d+)", read(d / "BRIEF.md"), re.M)
+        users = int(m[1]) if m else None
+    base_files = {l.strip().split()[0].rsplit("/", 1)[-1] for l in structure.splitlines() if l.strip()}
+
+    ap = fe / "ARSITEKTUR.md"
+    if ap.exists():
+        wa = f"{w}/frontend/ARSITEKTUR.md"
+        s = sections(read(ap))
+
+        # Data first (route access depends on it)
+        data = tbl(errs, wa, s.get("Data", ""), ["Layar", "API", "Pemicu", "Cache"])
+        per_screen_api = {}
+        poll = 0.0
+        for r in data:
+            sc, a, trig, cache = r
+            if sc not in screens or a not in apis:
+                E(errs, "FRONT", wa, f"data row {sc}/{a}: known screen and BLUEPRINT API required")
+                fail.add("F3")
+                continue
+            per_screen_api.setdefault(sc, set()).add(a)
+            get = apis[a][1] == "GET"
+            tm = re.fullmatch(r"interval:(\d+)detik", trig)
+            if trig not in ("muat", "aksi") and not (tm and int(tm[1]) >= 10 and get):
+                E(errs, "FRONT", wa, f"data row {sc}/{a}: Pemicu muat, aksi, or interval:<n>detik (n >= 10, GET only)")
+                fail.add("F4")
+            elif tm:
+                if users is None:
+                    E(errs, "FRONT", wa, "polling needs a 'pengguna: <n>' line in BRIEF Beban to compute its load")
+                    fail.add("F4")
+                else:
+                    poll += users * 28800 / int(tm[1])
+            cm = re.fullmatch(r"waktu:(\d+)detik", cache)
+            if cache not in ("tidak", "sesi") and not (cm and int(cm[1]) >= 1):
+                E(errs, "FRONT", wa, f"data row {sc}/{a}: Cache tidak, sesi, or waktu:<n>detik")
+                fail.add("F4")
+            elif cache != "tidak" and not get:
+                E(errs, "FRONT", wa, f"data row {sc}/{a}: only GET APIs may be cached")
+                fail.add("F4")
+        if poll:
+            row = next((c for c in caps if c[3].strip().lower() == "permintaan/hari"), None)
+            if row is None or _num(row[1]) is None or _num(row[2]) is None:
+                E(errs, "FRONT", wa, "polling needs a Kapasitas row with unit permintaan/hari")
+                fail.add("F4")
+            elif (float(row[1]) + poll) * headroom > float(row[2]):
+                E(errs, "FRONT", wa, f"polling adds {poll:.0f} requests/day; ({row[1]} + polling) x headroom exceeds limit {row[2]}")
+                fail.add("F4")
+        if screens and flows and (data or need_all):
+            for fid, (fs, fa) in flows.items():
+                for a in fa:
+                    if not any(a in per_screen_api.get(sc, set()) for sc in fs):
+                        E(errs, "FRONT", wa, f"flow {fid}: API {a} has no call site on a screen of this flow")
+                        fail.add("F3")
+
+        # Rute
+        routes = tbl(errs, wa, s.get("Rute", ""), ["Rute", "Layar", "Akses"])
+        rs = [r[1] for r in routes]
+        if (routes or need_all) and screens and (sorted(rs) != sorted(screens)):
+            E(errs, "FRONT", wa, "Rute must list every UX screen exactly once")
+            fail.add("F1")
+        if len({r[0] for r in routes}) != len(routes):
+            E(errs, "FRONT", wa, "duplicate route")
+            fail.add("F1")
+        for r in routes:
+            need_auth = any(apis[a][3] != "publik" for a in per_screen_api.get(r[1], set()))
+            if not re.fullmatch(r"/[a-z0-9/_-]*", r[0]) or r[2] not in ("publik", "sesi") or (need_auth and r[2] != "sesi"):
+                E(errs, "FRONT", wa, f"route {r[0]!r}: path starting with /, Akses publik/sesi, and sesi when its data uses a non-public API")
+                fail.add("F1")
+
+        # Komponen
+        comp = tbl(errs, wa, s.get("Komponen", ""), ["Berkas", "Komponen", "Layar", "Keadaan", "Pakai"])
+        covered, used = {}, set()
+        for r in comp:
+            f_, name, sc, st, pk = r
+            scs, sts, pks = ids_in(sc), set(ids_in(st)), ids_in(pk)
+            if (f_.rsplit("/", 1)[-1] not in base_files or not name or not scs or any(x not in screens for x in scs)
+                    or not sts or not pks):
+                E(errs, "FRONT", wa, f"component {name!r}: file in BLUEPRINT Struktur, known screens, states, and used design components required")
+                fail.add("F2")
+                continue
+            for x in scs:
+                if not sts <= screens[x]:
+                    E(errs, "FRONT", wa, f"component {name}: states {sorted(sts - screens[x])} are not states of {x}")
+                    fail.add("F2")
+                covered.setdefault(x, set()).update(sts)
+            for x in pks:
+                if dcomps and x not in dcomps:
+                    E(errs, "FRONT", wa, f"component {name}: design component {x!r} is not in ux/SISTEM Komponen")
+                    fail.add("F8")
+            used |= set(pks)
+        if screens and (comp or need_all):
+            for sc, sts in screens.items():
+                if covered.get(sc, set()) != sts:
+                    E(errs, "FRONT", wa, f"screen {sc}: component states {sorted(covered.get(sc, set()))} must equal UX states {sorted(sts)}")
+                    fail.add("F2")
+        if comp or need_all:
+            for n, inter in dcomps.items():
+                if inter and n not in used:
+                    E(errs, "FRONT", wa, f"interactive design component {n!r} is not used by any component")
+                    fail.add("F8")
+
+        # Status
+        stt = tbl(errs, wa, s.get("Status", ""), ["Data", "Tempat", "Alasan"])
+        for r in stt:
+            if not r[0] or r[1] not in TEMPAT or not r[2]:
+                E(errs, "FRONT", wa, f"state row {r[0]!r}: Tempat in {sorted(TEMPAT)} and a reason required")
+                fail.add("F7")
+            elif re.search(r"token|kredensial|sandi", r[0], re.I) and r[1] == "penyimpanan-lokal" and len(r[2].split()) < 8:
+                E(errs, "FRONT", wa, f"state {r[0]!r}: credential in penyimpanan-lokal needs a reason of at least 8 words")
+                fail.add("F7")
+        if (need_all or stt) and any(r[3] != "publik" for r in apis.values()) and not any(re.search(r"token|kredensial|sandi", r[0], re.I) for r in stt):
+            E(errs, "FRONT", wa, "an app with non-public APIs needs a credential row in Status")
+            fail.add("F7")
+        if need_all and not stt:
+            E(errs, "FRONT", wa, "Status needs at least one row")
+            fail.add("F7")
+
+        # Galat
+        gal = tbl(errs, wa, s.get("Galat", ""), ["Kode", "Perilaku UI", "Layar"])
+        gcodes = set()
+        for r in gal:
+            if r[0] in gcodes or not r[0].isdigit() or len(r[1].split()) < 4 or r[2] not in screens or "galat" not in screens[r[2]]:
+                E(errs, "FRONT", wa, f"error row {r[0]!r}: unique code, behavior of at least 4 words, screen with a galat state")
+                fail.add("F9")
+            gcodes.add(r[0])
+        if apis and (gal or need_all):
+            allc = {c for r in apis.values() for c in ids_in(r[6])}
+            if gcodes != allc:
+                E(errs, "FRONT", wa, f"Galat must cover exactly the API error codes {sorted(allc)}")
+                fail.add("F9")
+
+        # Aset and Anggaran
+        aset = tbl(errs, wa, s.get("Aset", ""), ["Berkas", "kB"])
+        total = 0.0
+        for r in aset:
+            if r[0].rsplit("/", 1)[-1] not in base_files or _num(r[1]) is None or float(r[1]) <= 0:
+                E(errs, "FRONT", wa, f"asset {r[0]!r}: file in BLUEPRINT Struktur and positive numeric kB required")
+                fail.add("F5")
+            else:
+                total += float(r[1])
+        if need_all and not aset:
+            E(errs, "FRONT", wa, "Aset needs at least one row")
+            fail.add("F5")
+        bud = {r[0]: r for r in tbl(errs, wa, s.get("Anggaran", ""), ["Metrik", "Nilai", "Satuan", "Sumber"])}
+        if (bud or need_all) and set(bud) != {"aset-total", "lcp", "inp", "cls"}:
+            E(errs, "FRONT", wa, "Anggaran must have exactly aset-total, lcp, inp, cls")
+            fail.add("F6")
+        for k, r in bud.items():
+            v = _num(r[1])
+            if v is None or v <= 0:
+                E(errs, "FRONT", wa, f"budget {k}: positive number required")
+                fail.add("F5" if k == "aset-total" else "F6")
+            elif k in CWV and (v > CWV[k] or r[3] != "cwv"):
+                E(errs, "FRONT", wa, f"budget {k}: {r[1]} exceeds the 'good' threshold {CWV[k]:g} or source is not cwv")
+                fail.add("F6")
+            elif k == "aset-total":
+                if r[3] != "operator":
+                    E(errs, "FRONT", wa, "aset-total source must be operator")
+                    fail.add("F5")
+                if total > v:
+                    E(errs, "FRONT", wa, f"assets sum to {total:g} kB, above the budget {r[1]} kB")
+                    fail.add("F5")
+        sup = tbl(errs, wa, s.get("Dukungan", ""), ["Lingkungan", "Cara uji"])
+        if (need_all or s.get("Dukungan")) and (not sup or any(not all(r) for r in sup)):
+            E(errs, "FRONT", wa, "Dukungan needs at least one complete row")
+
+    # EVALUASI
+    ev = fe / "EVALUASI.md"
+    if ev.exists():
+        wev = f"{w}/frontend/EVALUASI.md"
+        rows = tbl(errs, wev, sections(read(ev)).get("Pemeriksaan", ""), ["ID", "Pemeriksaan", "Acuan", "Hasil", "Bukti"])
+        if (rows or need_all) and [r[0] for r in rows] != FEVAL_IDS:
+            E(errs, "FEVAL", wev, f"must list {FEVAL_IDS[0]}..{FEVAL_IDS[-1]} in order")
+        for r in rows:
+            if r[3] not in ("lulus", "gagal", "belum") or not r[1] or not r[2]:
+                E(errs, "FEVAL", wev, f"{r[0]}: check, reference, and result lulus/gagal/belum required")
+                continue
+            if need_all and r[3] != "lulus":
+                E(errs, "FEVAL", wev, f"{r[0]} must be lulus although A5 is done")
+            if r[3] == "lulus" and not r[4]:
+                E(errs, "FEVAL", wev, f"{r[0]}: evidence required")
+            if r[3] == "lulus" and r[0] in FEVAL_MECH and r[0] in fail:
+                E(errs, "FEVAL", wev, f"{r[0]} is marked lulus but the mechanical check fails")
+
+
 def run_contrast(argv):
     try:
         a, b = argv[2], argv[3]
@@ -1150,6 +1386,7 @@ def check_app(root, d, defaults, errs, asof=None):
 
     check_ux_sub(root, d, w, eff, done, rilis, errs)
     check_backend_sub(root, d, w, eff, done, rilis, errs)
+    check_frontend_sub(root, d, w, eff, done, rilis, errs)
 
     # DEPLOY
     dp = d / "DEPLOY.md"
@@ -1439,6 +1676,50 @@ def mutations():
         ("backend eval belum although A3 done", "BEVAL", lambda r, a: _mod(a / "backend/EVALUASI.md", "Pemeriksaan", lambda t: t[11].__setitem__(3, "belum"))),
         ("backend eval lulus without evidence", "BEVAL", lambda r, a: _mod(a / "backend/EVALUASI.md", "Pemeriksaan", lambda t: t[11].__setitem__(4, ""))),
         ("backend eval lulus against failing check", "BEVAL", lambda r, a: _mod(a / "backend/DATA.md", "Ukuran", lambda t: (t[0].__setitem__(1, "500000"), t[0].__setitem__(3, "100")))),
+        ("frontend-depth invalid", "SET", lambda r, a: _sub(a / B, r"^frontend-depth: rinci$", "frontend-depth: penuh")),
+        ("frontend folder missing", "TAHAP", lambda r, a: shutil.rmtree(a / "frontend")),
+        ("frontend file missing", "TAHAP", lambda r, a: (a / "frontend/EVALUASI.md").unlink()),
+        ("frontend template missing", "REPO", lambda r, a: (r / "sub/frontend/templates/EVALUASI.md").unlink()),
+        ("route missing for a screen", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Rute", lambda t: t.pop())),
+        ("route duplicated", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Rute", lambda t: t.__setitem__(1, [t[0][0], t[1][1], t[1][2]]))),
+        ("route bad path", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Rute", lambda t: t[0].__setitem__(0, 'daftar'))),
+        ("route public although API needs session", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Rute", lambda t: t[0].__setitem__(2, 'publik'))),
+        ("route unknown screen", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Rute", lambda t: t[0].__setitem__(1, 'S9'))),
+        ("component file not in structure", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Komponen", lambda t: t[0].__setitem__(0, 'hantu.js'))),
+        ("component state not of screen", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Komponen", lambda t: t[1].__setitem__(3, 'normal, galat, memuat'))),
+        ("screen state without component", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Komponen", lambda t: t[0].__setitem__(3, 'normal, kosong, galat'))),
+        ("component unknown screen", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Komponen", lambda t: t[2].__setitem__(2, 'S8'))),
+        ("design component unknown", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Komponen", lambda t: t[1].__setitem__(4, 'kolom-isian, tombol, banner-galat, karusel'))),
+        ("interactive design component unused", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Komponen", lambda t: (t[0].__setitem__(4, 'daftar-item, tautan, banner-galat')))),
+        ("data row unknown API", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Data", lambda t: t[0].__setitem__(1, 'A9'))),
+        ("flow API without call site", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Data", lambda t: t.pop(2))),
+        ("trigger invalid", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Data", lambda t: t[0].__setitem__(2, 'sering'))),
+        ("polling interval too short", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Data", lambda t: t[0].__setitem__(2, 'interval:5detik'))),
+        ("polling on a non-GET API", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Data", lambda t: t[1].__setitem__(2, 'interval:60detik'))),
+        ("polling load over capacity", "FRONT", lambda r, a: (_mod(a / "frontend/ARSITEKTUR.md", "Data", lambda t: t[0].__setitem__(2, 'interval:10detik')), _sub(a / B, r"^- pengguna: 6 orang$", "- pengguna: 60 orang"))),
+        ("polling without user count", "FRONT", lambda r, a: (_mod(a / "frontend/ARSITEKTUR.md", "Data", lambda t: t[0].__setitem__(2, 'interval:60detik')), _sub(a / B, r"^- pengguna: 6 orang$", "- orang: 6"))),
+        ("cache invalid", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Data", lambda t: t[0].__setitem__(3, 'selamanya'))),
+        ("cache on a write API", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Data", lambda t: t[2].__setitem__(3, 'sesi'))),
+        ("state place invalid", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Status", lambda t: t[0].__setitem__(1, 'awan'))),
+        ("credential in local storage without reason", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Status", lambda t: (t[0].__setitem__(1, 'penyimpanan-lokal'), t[0].__setitem__(2, 'praktis')))),
+        ("credential row missing", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Status", lambda t: t.pop(0))),
+        ("error code missing", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Galat", lambda t: t.pop())),
+        ("error code extra", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Galat", lambda t: t.append(['503', 'Banner layanan sedang sibuk coba lagi', 'S1']))),
+        ("error on screen without galat state", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Galat", lambda t: t[0].__setitem__(2, 'S1') if False else t[3].__setitem__(2, 'S9'))),
+        ("error behavior too short", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Galat", lambda t: t[0].__setitem__(1, 'Pesan'))),
+        ("asset file not in structure", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Aset", lambda t: t[0].__setitem__(0, 'hantu.js'))),
+        ("assets over budget", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Aset", lambda t: t[1].__setitem__(1, '90'))),
+        ("asset size not numeric", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Aset", lambda t: t[1].__setitem__(1, 'besar'))),
+        ("lcp above good threshold", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Anggaran", lambda t: _row(t, 'lcp').__setitem__(1, '4000'))),
+        ("inp above good threshold", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Anggaran", lambda t: _row(t, 'inp').__setitem__(1, '500'))),
+        ("cls above good threshold", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Anggaran", lambda t: _row(t, 'cls').__setitem__(1, '0.25'))),
+        ("budget metric missing", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Anggaran", lambda t: t.pop())),
+        ("budget source not cwv", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Anggaran", lambda t: _row(t, 'lcp').__setitem__(3, 'operator'))),
+        ("support row incomplete", "FRONT", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Dukungan", lambda t: t[0].__setitem__(1, ''))),
+        ("frontend eval row missing", "FEVAL", lambda r, a: _mod(a / "frontend/EVALUASI.md", "Pemeriksaan", lambda t: t.pop())),
+        ("frontend eval belum although A5 done", "FEVAL", lambda r, a: _mod(a / "frontend/EVALUASI.md", "Pemeriksaan", lambda t: t[9].__setitem__(3, "belum"))),
+        ("frontend eval lulus without evidence", "FEVAL", lambda r, a: _mod(a / "frontend/EVALUASI.md", "Pemeriksaan", lambda t: t[9].__setitem__(4, ""))),
+        ("frontend eval lulus against failing check", "FEVAL", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Aset", lambda t: t[1].__setitem__(1, "90"))),
         ("ux-depth invalid", "SET", lambda r, a: _sub(a / B, r"^ux-depth: rinci$", "ux-depth: sangat-rinci")),
         ("sub-workflow template missing", "REPO", lambda r, a: (r / "sub/ux/templates/SISTEM.md").unlink()),
         ("stray file in apps", "STRAY", lambda r, a: (r / "apps/catatan.txt").write_text("x", encoding="utf-8")),
@@ -1503,6 +1784,17 @@ def selftest():
     c7 = run_all(r)
     if c7:
         fails.append(("positive control (backend-depth ringkas without backend folder)", c7[:3]))
+    r, a = fresh()
+    _sub(a / "BRIEF.md", r"^frontend-depth: rinci$", "frontend-depth: ringkas")
+    shutil.rmtree(a / "frontend")
+    c8 = run_all(r)
+    if c8:
+        fails.append(("positive control (frontend-depth ringkas without frontend folder)", c8[:3]))
+    r, a = fresh()
+    _mod(a / "frontend/ARSITEKTUR.md", "Data", lambda t: t[0].__setitem__(2, "interval:60detik"))
+    c9 = run_all(r)
+    if c9:
+        fails.append(("positive control (polling every 60 s within capacity)", c9[:3]))
     ms = mutations()
     for name, code, fn in ms:
         r, a = fresh()
@@ -1515,7 +1807,7 @@ def selftest():
         print(f"SELFTEST MISS: {name} -> {info}")
     ctl = [f for f in fails if f[0].startswith(("positive", "app outside"))]
     missed = len(fails) - len(ctl)
-    print(f"selftest: {len(ms) - missed}/{len(ms)} mutations detected, {8 - len(ctl)}/8 controls pass")
+    print(f"selftest: {len(ms) - missed}/{len(ms)} mutations detected, {10 - len(ctl)}/10 controls pass")
     return not fails
 
 

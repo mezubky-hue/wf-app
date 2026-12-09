@@ -3,6 +3,7 @@ slug: catatan-belanja
 status: draf
 ux-depth: rinci
 backend-depth: rinci
+frontend-depth: rinci
 ---
 # Catatan Belanja
 
