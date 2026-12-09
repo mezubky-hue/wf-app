@@ -1,6 +1,7 @@
 ---
 slug: catatan-belanja
 status: draf
+ux-depth: rinci
 ---
 # Catatan Belanja
 

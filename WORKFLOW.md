@@ -23,7 +23,7 @@ Input: an operator brief (purpose, fixed choices, deploy target, cost mode). Out
 | A1 | Facts | `STACK.md` Fakta | Every fact has URL and access date within `fact-max-age-days`, or is marked `belum-terverifikasi`; sign-up facts (`*-signup`) recorded for every free component when `no-card` or `no-phone` is yes | script + independent | - |
 | A2 | Stack | `STACK.md` Komponen, Kapasitas, Risiko, Alasan | Fixed choices present; cost mode rules pass; every limit traces to a fact; headroom met | script + operator | K1 |
 | A3 | Blueprint | `BLUEPRINT.md` | Multi-file structure; data, API (id, method, auth), secret names only | script | - |
-| A4 | UX text | `UX.md` | Screens with states; flows linked to screens and API; navigation reaches every screen | script + operator | K2 |
+| A4 | UX text | `UX.md` | Screens with states; flows linked to screens and API; navigation reaches every screen; with `ux-depth: rinci` the UX sub-workflow passes (users, design system with computed contrast, wireframes, evaluation) | script + operator | K2 |
 | A5 | Plan | `DEPLOY.md`, `BUILD.md` Irisan | Production environment with sourced commands; rollback; smoke checks; every flow has a slice | script | - |
 | A6 | Build | code in the app repo, `BUILD.md` Irisan | Every slice `done` with its test passing | script + independent | - |
 | A7 | Verify | `BUILD.md` Gerbang | Gates tes, build, biaya, rahasia, smoke all `lulus` with evidence | script + independent | - |
@@ -48,6 +48,10 @@ Gate failed: fix the cause; never change the gate. At most 2 repair rounds per g
 - **A6** Build slice by slice from flows, test first where practical. Commit small. Keep secrets out of the repo.
 - **A7** Run gates: tes, build, biaya (the app check itself), rahasia, smoke. Record command, result, and evidence.
 - **A8** Present the release summary. Only after K3 and explicit approval: deploy, run smoke checks on production, record the result, set `status: rilis`.
+
+## Sub-workflows
+
+A sub-workflow runs inside one parent stage, inherits the app's settings, cost mode, and decisions, writes its artifacts under `apps/<slug>/<name>/`, and its gate becomes part of the parent gate. It adds no stack components or cost; anything that would goes back to A2. Available: **UX** ([`sub/ux/WORKFLOW.md`](sub/ux/WORKFLOW.md)), enabled by `ux-depth: rinci`, runs inside A4.
 
 ## Changes after K1
 

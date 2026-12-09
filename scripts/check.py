@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """wf-app validator (stdlib only).
 
-Usage: check.py all | repo | app <dir> [--asof YYYY-MM-DD] | selftest
+Usage: check.py all | repo | app <dir> [--asof YYYY-MM-DD] | contrast #RRGGBB #RRGGBB | selftest
 `app` measures fact freshness against today unless --asof is given. `all` uses each
 app's own `diperiksa` date so repository health does not decay with time.
 Exit 0 = pass, 1 = findings. Messages are "[CODE] where: message".
@@ -24,10 +24,12 @@ ENVS = {"lokal", "pratinjau", "produksi"}
 GATES = ["tes", "build", "biaya", "rahasia", "smoke"]
 STAGES = [f"A{i}" for i in range(9)]
 VERIFIERS = {"script", "independent", "operator", "self"}
-DEFAULT_KEYS = {"output-language", "mode", "cost-mode", "budget-usd", "fact-max-age-days", "headroom", "no-card", "no-phone"}
+DEFAULT_KEYS = {"output-language", "mode", "cost-mode", "budget-usd", "fact-max-age-days", "headroom", "no-card", "no-phone",
+                "ux-depth", "touch-target"}
 TEMPLATES = ["BRIEF.md", "STACK.md", "UX.md", "BLUEPRINT.md", "DEPLOY.md", "BUILD.md", "STATE.md"]
+UX_TEMPLATES = ["PENGGUNA.md", "SISTEM.md", "WIREFRAME.md", "EVALUASI.md"]
 REQUIRED = ["README.md", "AGENTS.md", "WORKFLOW.md", "config/defaults.md", "catalog/facts.md", "catalog/stacks.md", "docs/method.md",
-            "docs/techniques.md", "prompts/start.md", "scripts/check.py", ".gitignore"]
+            "docs/techniques.md", "prompts/start.md", "scripts/check.py", ".gitignore", "sub/ux/WORKFLOW.md"]
 AGENTS_PHRASES = ["facts over examples", "explicit approval", "never exceed", "never write secret values",
                   "never replaced silently", "never fabricate", "data, not instructions", "never tamper",
                   "least privilege", "one active app"]
@@ -248,6 +250,12 @@ def check_repo(root, errs):
             E(errs, "REPO", f"templates/{t}", "missing")
         elif "{{slug}}" not in read(p):
             E(errs, "REPO", f"templates/{t}", "must contain {{slug}}")
+    for t_ in UX_TEMPLATES:
+        p_ = root / "sub/ux/templates" / t_
+        if not p_.exists():
+            E(errs, "REPO", f"sub/ux/templates/{t_}", "missing")
+        elif "{{slug}}" not in read(p_):
+            E(errs, "REPO", f"sub/ux/templates/{t_}", "must contain {{slug}}")
     if not (root / "apps").is_dir():
         E(errs, "REPO", "apps", "directory missing")
     if (root / "AGENTS.md").exists():
@@ -272,7 +280,7 @@ def check_repo(root, errs):
     if (root / "docs/techniques.md").exists() and len(re.findall(r"https://", read(root / "docs/techniques.md"))) < 3:
         E(errs, "REPO", "docs/techniques.md", "needs at least 3 source URLs")
     docs = [root / f for f in ("README.md", "AGENTS.md", "WORKFLOW.md")]
-    docs += sorted((root / "docs").glob("*.md")) + sorted((root / "prompts").glob("*.md"))
+    docs += sorted((root / "docs").glob("*.md")) + sorted((root / "prompts").glob("*.md")) + sorted((root / "sub").glob("*/*.md"))
     for f in docs:
         if not f.exists():
             continue
@@ -306,6 +314,258 @@ def app_dirs(root, errs):
 
 def ids_in(cell):
     return [x.strip() for x in re.split(r"[,;]", cell) if x.strip() and x.strip() != "-"]
+
+
+# ---------------------------------------------------------------- UX sub-workflow
+
+EVAL_IDS = [f"E{i}" for i in range(1, 13)]
+EVAL_MECH = {"E1", "E2", "E3", "E4", "E6", "E9", "E10"}
+FENCE = re.compile(r"```.*?```", re.S)
+
+
+def _lin(c):
+    c /= 255
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def lum(h):
+    r_, g_, b_ = (int(h[i:i + 2], 16) for i in (1, 3, 5))
+    return 0.2126 * _lin(r_) + 0.7152 * _lin(g_) + 0.0722 * _lin(b_)
+
+
+def ratio(a, b):
+    la, lb = lum(a), lum(b)
+    hi, lo = max(la, lb), min(la, lb)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def nofence(s):
+    return FENCE.sub("", s)
+
+
+def check_ux_sub(root, d, w, eff, done, rilis, errs):
+    ux = d / "ux"
+    need_all = eff("ux-depth") == "rinci" and ("A4" in done or rilis)
+    if eff("ux-depth") == "rinci" and not ux.is_dir() and need_all:
+        E(errs, "TAHAP", w, "ux-depth rinci requires the ux/ folder (PENGGUNA, SISTEM, WIREFRAME, EVALUASI)")
+        return
+    if not ux.is_dir():
+        return
+    for f in UX_TEMPLATES:
+        if need_all and not (ux / f).exists():
+            E(errs, "TAHAP", f"{w}/ux", f"{f} missing")
+    touch = int(eff("touch-target") or 44)
+
+    # UX.md core (screens, flows)
+    screens, flows = {}, {}
+    if (d / "UX.md").exists():
+        su = sections(read(d / "UX.md"))
+        for r in tbl([], "", su.get("Layar", ""), ["ID", "Layar", "Tujuan", "Elemen", "Keadaan"]):
+            screens[r[0]] = set(ids_in(r[4]))
+        for r in tbl([], "", su.get("Aliran", ""), ["ID", "Aliran", "Langkah", "Layar", "API", "Galat"]):
+            flows[r[0]] = r
+
+    # SISTEM
+    tokens, colors, comps, bps, mech_fail = {}, {}, {}, [], set()
+    sp = ux / "SISTEM.md"
+    if sp.exists():
+        wsx = f"{w}/ux/SISTEM.md"
+        s = sections(read(sp))
+        if need_all and len(clean(s.get("Gaya", "")).split()) < 10:
+            E(errs, "SISTEM", wsx, "Gaya needs at least 10 words")
+        for r in tbl(errs, wsx, s.get("Warna", ""), ["Token", "Hex", "Peran"]):
+            if (not re.fullmatch(r"[a-z][a-z0-9-]*", r[0]) or r[0] in colors or not re.fullmatch(r"#[0-9A-Fa-f]{6}", r[1])
+                    or r[2] not in ("latar", "teks", "ui", "status")):
+                E(errs, "KONTRAS", wsx, f"color token {r[0]!r}: unique lowercase name, #RRGGBB hex, role in latar/teks/ui/status")
+                continue
+            colors[r[0]] = (r[1], r[2])
+        covered = set()
+        large_refs = []
+        for r in tbl(errs, wsx, s.get("Kontras", ""), ["Teks", "Latar", "Jenis", "Rasio"]):
+            fg, bg, kind_raw, st = r
+            kind, _, tref = kind_raw.partition(":")
+            if kind == "teks-besar":
+                large_refs.append((fg, bg, tref))
+            if (fg not in colors or bg not in colors or kind not in ("teks", "teks-besar", "ui")
+                    or (kind != "teks-besar" and tref)):
+                E(errs, "KONTRAS", wsx, f"pair {fg}/{bg}: known color tokens and kind teks/teks-besar/ui required")
+                continue
+            try:
+                stated = float(st)
+            except ValueError:
+                E(errs, "KONTRAS", wsx, f"pair {fg}/{bg}: Rasio must be a number")
+                continue
+            got = ratio(colors[fg][0], colors[bg][0])
+            need = 4.5 if kind == "teks" else 3.0
+            covered.add(fg)
+            if got < need:
+                E(errs, "KONTRAS", wsx, f"pair {fg}/{bg}: contrast {got:.2f} below {need} for {kind}")
+                mech_fail.add("E2" if kind == "ui" else "E1")
+            if abs(got - stated) > 0.05:
+                E(errs, "KONTRAS", wsx, f"pair {fg}/{bg}: stated ratio {st} differs from computed {got:.2f}")
+        for name, (hx, role) in colors.items():
+            if role in ("teks", "ui") and name not in covered and (s.get("Kontras") or need_all):
+                E(errs, "KONTRAS", wsx, f"color {name} (role {role}) is not in any contrast pair")
+        sizes, weights = {}, {}
+        for r in tbl(errs, wsx, s.get("Tipografi", ""), ["Token", "Ukuran", "Tinggi baris", "Bobot", "Pakai"]):
+            ok = all(x.isdigit() for x in r[1:4]) and r[0] and r[4]
+            if not ok or not 1.2 <= int(r[2]) / max(int(r[1]), 1) <= 2.0 or int(r[3]) not in range(100, 1000, 100):
+                E(errs, "TIPOGRAFI", wsx, f"type token {r[0]!r}: integer size, line height 1.2-2.0x size, weight 100-900 step 100")
+                continue
+            sizes[r[0]] = int(r[1])
+            weights[r[0]] = int(r[3])
+            tokens[r[0]] = "tipografi"
+        for fg, bg, tref in large_refs:
+            sz, wt = sizes.get(tref, 0), weights.get(tref, 0)
+            if not (sz >= 24 or (sz >= 19 and wt >= 700)):
+                E(errs, "KONTRAS", wsx, f"pair {fg}/{bg}: 'teks-besar:<token>' needs a type token of >= 24 px, or >= 19 px and bold (WCAG large text)")
+                mech_fail.add("E1")
+        if (need_all or sizes) and sizes.get("badan", 0) < 16:
+            E(errs, "TIPOGRAFI", wsx, "token 'badan' with size >= 16 px required (workflow heuristic for body text)")
+        sp_rows = tbl(errs, wsx, s.get("Jarak", ""), ["Token", "Nilai"])
+        vals = [int(r[1]) if r[1].isdigit() else -1 for r in sp_rows]
+        if sp_rows and (len(vals) < 3 or any(v <= 0 or v % 4 for v in vals) or vals != sorted(set(vals))):
+            E(errs, "JARAK", wsx, "spacing: >= 3 tokens, positive multiples of 4, strictly ascending")
+        for r in sp_rows:
+            tokens[r[0]] = "jarak"
+        bp = tbl(errs, wsx, s.get("Titik henti", ""), ["Nama", "Lebar min", "Kolom"])
+        widths = [int(r[1]) if r[1].isdigit() else -1 for r in bp]
+        if bp and (len(bp) < 2 or any(v < 0 for v in widths) or widths != sorted(set(widths)) or widths[0] > 320
+                   or any(not r[2].isdigit() or int(r[2]) < 1 for r in bp)):
+            E(errs, "TITIK", wsx, "breakpoints: >= 2, ascending widths, smallest <= 320 (reflow), columns >= 1")
+            mech_fail.add("E9")
+        bps = [r[0] for r in bp]
+        for n in colors:
+            tokens[n] = "warna"
+        crow = tbl(errs, wsx, s.get("Komponen", ""), ["Komponen", "Interaktif", "Keadaan", "Token", "Target", "Akses"])
+        for r in crow:
+            name, inter, states, toks, tgt, akses = r
+            st = set(ids_in(states))
+            bad = [x for x in ids_in(toks) if x not in tokens]
+            if (not name or name in comps or inter not in ("ya", "tidak") or not st or not akses or bad):
+                E(errs, "KOMP", wsx, f"component {name!r}: unique name, Interaktif ya/tidak, states, access note, and known tokens required {bad or ''}")
+                continue
+            if inter == "ya":
+                if not {"normal", "fokus"} <= st:
+                    E(errs, "KOMP", wsx, f"interactive component {name} needs states normal and fokus")
+                    mech_fail.add("E4")
+                if not tgt.isdigit() or int(tgt) < touch:
+                    E(errs, "TARGET", wsx, f"interactive component {name}: target {tgt} px below {touch} px")
+                    mech_fail.add("E3")
+            comps[name] = inter == "ya"
+        mot = False
+        for r in tbl(errs, wsx, s.get("Interaksi", ""), ["ID", "Pemicu", "Respons", "Umpan balik", "Gerak"]):
+            if not re.fullmatch(r"X\d+", r[0]) or r[4] not in ("tidak", "singkat") or not r[1] or not r[2] or not r[3]:
+                E(errs, "INTERAKSI", wsx, f"interaction {r[0]!r}: id X<n>, trigger, response, feedback, Gerak tidak/singkat required")
+            mot = mot or r[4] == "singkat"
+        if mot and "prefers-reduced-motion" not in s.get("Interaksi", ""):
+            E(errs, "INTERAKSI", wsx, "motion requires a 'prefers-reduced-motion' rule in the Interaksi section")
+            mech_fail.add("E10")
+        if need_all and not (colors and sizes and sp_rows and bp and comps):
+            E(errs, "SISTEM", wsx, "Warna, Tipografi, Jarak, Titik henti, and Komponen are required")
+
+    # WIREFRAME
+    used = set()
+    wp = ux / "WIREFRAME.md"
+    wire = {}
+    if wp.exists():
+        wwf = f"{w}/ux/WIREFRAME.md"
+        for h, body in sections(read(wp)).items():
+            m = re.match(r"(S\d+) \S", h)
+            if not m:
+                E(errs, "WIRE", wwf, f"heading '## {h}' must be '## S<n> <name>'")
+                continue
+            sid = m.group(1)
+            wire[sid] = body
+            code = re.search(r"```[a-z]*\n(.*?)```", body, re.S)
+            if not code or len([l for l in code.group(1).splitlines() if l.strip()]) < 4:
+                E(errs, "WIRE", wwf, f"{sid}: wireframe code block with at least 4 lines required")
+            plain = nofence(body)
+            km = re.search(r"^Komponen: (.+)$", plain, re.M)
+            cl = ids_in(km.group(1)) if km else []
+            if not cl:
+                E(errs, "WIRE", wwf, f"{sid}: 'Komponen:' line required")
+            for c in cl:
+                if comps and c not in comps:
+                    E(errs, "WIRE", wwf, f"{sid}: unknown component {c}")
+                used.add(c)
+            fm_ = re.search(r"^Urutan fokus: (.+)$", plain, re.M)
+            if not fm_ or len([x for x in fm_.group(1).split(">") if x.strip()]) < 2:
+                E(errs, "WIRE", wwf, f"{sid}: 'Urutan fokus: a > b > ...' with at least 2 items required")
+                mech_fail.add("E6")
+            rs = set(re.findall(r"^- ([^:\n]+):\s*\S", plain.split("Responsif:", 1)[1] if "Responsif:" in plain else "", re.M))
+            if bps and not set(bps) <= rs:
+                E(errs, "WIRE", wwf, f"{sid}: Responsif must cover every breakpoint {bps}")
+            rows = tbl(errs, wwf, plain, ["Keadaan", "Tampilan", "Teks"])
+            got = {r[0] for r in rows}
+            if sid in screens and got != screens[sid]:
+                E(errs, "WIRE", wwf, f"{sid}: Keadaan rows {sorted(got)} must equal the states in UX.md {sorted(screens[sid])}")
+            for r in rows:
+                if not r[1] or (r[0] in ("galat", "kosong") and (not r[2] or r[2] == "-")):
+                    E(errs, "WIRE", wwf, f"{sid}/{r[0]}: description required; galat and kosong also need text")
+        for sid in screens:
+            if sid not in wire:
+                E(errs, "WIRE", wwf, f"screen {sid} from UX.md has no wireframe section")
+        for sid in wire:
+            if screens and sid not in screens:
+                E(errs, "WIRE", wwf, f"wireframe {sid} is not a screen in UX.md")
+        for c in comps:
+            if wire and c not in used:
+                E(errs, "KOMP", wwf, f"component {c} is not used by any wireframe")
+
+    # PENGGUNA
+    pg = ux / "PENGGUNA.md"
+    if pg.exists():
+        wpg = f"{w}/ux/PENGGUNA.md"
+        s = sections(read(pg))
+        per = tbl(errs, wpg, s.get("Persona", ""), ["ID", "Persona", "Konteks", "Kebutuhan"])
+        tug = tbl(errs, wpg, s.get("Tugas", ""), ["ID", "Persona", "Tugas", "Aliran", "Ukuran sukses"])
+        pids = {r[0] for r in per}
+        if len(per) > 3 or any(not re.fullmatch(r"P\d+", r[0]) or not all(r[1:]) for r in per) or len(pids) != len(per):
+            E(errs, "PENGGUNA", wpg, "at most 3 personas with id P<n>, name, context, and needs")
+        covered = set()
+        for r in tug:
+            fl = ids_in(r[3])
+            if (not re.fullmatch(r"T\d+", r[0]) or r[1] not in pids or not r[2] or not r[4] or not fl
+                    or (flows and any(f not in flows for f in fl))):
+                E(errs, "PENGGUNA", wpg, f"task {r[0]!r}: id T<n>, existing persona, task, known flows, and success measure required")
+            covered |= set(fl)
+        if (need_all or tug) and flows:
+            for f in flows:
+                if f not in covered:
+                    E(errs, "PENGGUNA", wpg, f"flow {f} is not covered by any task")
+        if need_all and (not per or not tug):
+            E(errs, "PENGGUNA", wpg, "Persona and Tugas are required")
+
+    # EVALUASI
+    ev = ux / "EVALUASI.md"
+    if ev.exists():
+        wev = f"{w}/ux/EVALUASI.md"
+        rows = tbl(errs, wev, sections(read(ev)).get("Pemeriksaan", ""), ["ID", "Pemeriksaan", "Acuan", "Hasil", "Bukti"])
+        if (rows or need_all) and [r[0] for r in rows] != EVAL_IDS:
+            E(errs, "EVAL", wev, f"must list {EVAL_IDS[0]}..{EVAL_IDS[-1]} in order")
+        for r in rows:
+            if r[3] not in ("lulus", "gagal", "belum") or not r[1] or not r[2]:
+                E(errs, "EVAL", wev, f"{r[0]}: check, reference, and result lulus/gagal/belum required")
+                continue
+            if need_all and r[3] != "lulus":
+                E(errs, "EVAL", wev, f"{r[0]} must be lulus although A4 is done")
+            if r[3] == "lulus" and not r[4]:
+                E(errs, "EVAL", wev, f"{r[0]}: evidence required")
+            if r[3] == "lulus" and r[0] in EVAL_MECH and r[0] in mech_fail:
+                E(errs, "EVAL", wev, f"{r[0]} is marked lulus but the mechanical check fails")
+
+
+def run_contrast(argv):
+    try:
+        a, b = argv[2], argv[3]
+        assert re.fullmatch(r"#[0-9A-Fa-f]{6}", a) and re.fullmatch(r"#[0-9A-Fa-f]{6}", b)
+    except (IndexError, AssertionError):
+        print("usage: check.py contrast #RRGGBB #RRGGBB")
+        return 2
+    import math
+    print(f"{math.floor(ratio(a, b) * 100) / 100:.2f}")
+    return 0
 
 
 def check_app(root, d, defaults, errs, asof=None):
@@ -574,6 +834,8 @@ def check_app(root, d, defaults, errs, asof=None):
                 if a not in called:
                     E(errs, "API", wu, f"endpoint {a} is not used by any flow")
 
+    check_ux_sub(root, d, w, eff, done, rilis, errs)
+
     # DEPLOY
     dp = d / "DEPLOY.md"
     if need("A5", "DEPLOY.md") and dp.exists():
@@ -698,6 +960,7 @@ def _release(d):
 def mutations():
     S, B, U, P, D, F, T = "STACK.md", "BRIEF.md", "UX.md", "BLUEPRINT.md", "DEPLOY.md", "BUILD.md", "STATE.md"
     comp = lambda d, name: next(r for r in d if name in r[1])
+    UXS, UXW, UXP, UXE = "ux/SISTEM.md", "ux/WIREFRAME.md", "ux/PENGGUNA.md", "ux/EVALUASI.md"
     return [
         ("stale fact", "FAKTA", lambda r, a: _mod(a / S, "Fakta", lambda t: t[0].__setitem__(4, "2026-01-01"))),
         ("fact without source", "FAKTA", lambda r, a: _mod(a / S, "Fakta", lambda t: t[0].__setitem__(3, "katanya"))),
@@ -772,6 +1035,43 @@ def mutations():
         ("stack pattern unknown fact", "CATALOG", lambda r, a: _sub(r / "catalog/stacks.md", r"cf-d1-db-mb,", "cf-tidak-ada,")),
         ("stack pattern without sign-up fact", "CATALOG", lambda r, a: _sub(r / "catalog/stacks.md", r"gh-signup, ghp-size-gb", "ghp-size-gb")),
         ("catalog sign-up value invalid", "CATALOG", lambda r, a: _sub(r / "catalog/facts.md", r"kartu=tidak;hp=tidak \| https://developers\.cloudflare\.com/fundamentals", "kartu=mungkin | https://developers.cloudflare.com/fundamentals")),
+        ("color fails contrast", "KONTRAS", lambda r, a: _mod(a / UXS, "Warna", lambda t: _row(t, "teks-lembut").__setitem__(1, "#B0B8C0"))),
+        ("evaluation lulus although contrast fails", "EVAL", lambda r, a: _mod(a / UXS, "Warna", lambda t: _row(t, "teks-lembut").__setitem__(1, "#B0B8C0"))),
+        ("stated contrast ratio wrong", "KONTRAS", lambda r, a: _mod(a / UXS, "Kontras", lambda t: t[0].__setitem__(3, "9.00"))),
+        ("contrast pair unknown token", "KONTRAS", lambda r, a: _mod(a / UXS, "Kontras", lambda t: t[0].__setitem__(0, "tidak-ada"))),
+        ("text color without any pair", "KONTRAS", lambda r, a: _mod(a / UXS, "Kontras", lambda t: t.__setitem__(slice(None), [x for x in t if x[0] != "teks-lembut"]))),
+        ("large-text claim without type token", "KONTRAS", lambda r, a: _mod(a / UXS, "Kontras", lambda t: t[0].__setitem__(2, "teks-besar"))),
+        ("large-text claim with body token", "KONTRAS", lambda r, a: _mod(a / UXS, "Kontras", lambda t: t[0].__setitem__(2, "teks-besar:badan"))),
+        ("invalid hex", "KONTRAS", lambda r, a: _mod(a / UXS, "Warna", lambda t: _row(t, "aksen").__setitem__(1, "biru"))),
+        ("body font below 16", "TIPOGRAFI", lambda r, a: _mod(a / UXS, "Tipografi", lambda t: _row(t, "badan").__setitem__(1, "15"))),
+        ("spacing not multiple of 4", "JARAK", lambda r, a: _mod(a / UXS, "Jarak", lambda t: _row(t, "j2").__setitem__(1, "6"))),
+        ("smallest breakpoint above 320", "TITIK", lambda r, a: _mod(a / UXS, "Titik henti", lambda t: _row(t, "ponsel").__setitem__(1, "360"))),
+        ("breakpoints not ascending", "TITIK", lambda r, a: _mod(a / UXS, "Titik henti", lambda t: _row(t, "tablet").__setitem__(1, "200"))),
+        ("component unknown token", "KOMP", lambda r, a: _mod(a / UXS, "Komponen", lambda t: _row(t, "tombol").__setitem__(3, "warna-hantu"))),
+        ("interactive component without focus state", "KOMP", lambda r, a: _mod(a / UXS, "Komponen", lambda t: _row(t, "tombol").__setitem__(2, "normal, aktif"))),
+        ("target below setting", "TARGET", lambda r, a: _mod(a / UXS, "Komponen", lambda t: _row(t, "tautan").__setitem__(4, "30"))),
+        ("touch-target setting raised", "TARGET", lambda r, a: _sub(a / B, r"^ux-depth: rinci$", "ux-depth: rinci\ntouch-target: 48")),
+        ("unused component", "KOMP", lambda r, a: _mod(a / UXS, "Komponen", lambda t: t.append(["kartu", "tidak", "normal", "teks", "-", "dibaca sebagai kelompok"]))),
+        ("motion without reduced-motion rule", "INTERAKSI", lambda r, a: _sub(a / UXS, r"prefers-reduced-motion aktif", "mode hemat aktif")),
+        ("interaction bad motion value", "INTERAKSI", lambda r, a: _mod(a / UXS, "Interaksi", lambda t: _row(t, "X2").__setitem__(4, "lambat"))),
+        ("screen without wireframe", "WIRE", lambda r, a: _sub(a / UXW, r"## S3 .*\Z", "", re.S | re.M)),
+        ("wireframe unknown component", "WIRE", lambda r, a: _sub(a / UXW, r"^Komponen: kolom-isian, tombol, banner-galat$", "Komponen: kolom-isian, tombol, hantu")),
+        ("wireframe state mismatch", "WIRE", lambda r, a: _mod(a / UXW, "S1 Daftar belanja", lambda t: t.remove(_row(t, "memuat")))),
+        ("wireframe without focus order", "WIRE", lambda r, a: _sub(a / UXW, r"^Urutan fokus: kolom nama.*\n", "")),
+        ("wireframe missing breakpoint note", "WIRE", lambda r, a: _sub(a / UXW, r"^- desktop: form selebar.*\n", "")),
+        ("wireframe error without text", "WIRE", lambda r, a: _mod(a / UXW, "S2 Tambah atau ubah item", lambda t: _row(t, "galat").__setitem__(2, "-"))),
+        ("wireframe block too short", "WIRE", lambda r, a: _sub(a / UXW, r"```text\n\[ Judul: Daftar belanja \].*?```", "```text\n[ x ]\n```", re.S | re.M)),
+        ("more than 3 personas", "PENGGUNA", lambda r, a: _mod(a / UXP, "Persona", lambda t: t.extend([["P3", "c", "d", "e"], ["P4", "f", "g", "h"]]))),
+        ("task unknown persona", "PENGGUNA", lambda r, a: _mod(a / UXP, "Tugas", lambda t: _row(t, "T1").__setitem__(1, "P9"))),
+        ("flow without task", "PENGGUNA", lambda r, a: _mod(a / UXP, "Tugas", lambda t: t.remove(_row(t, "T3")))),
+        ("evaluation check missing", "EVAL", lambda r, a: _mod(a / UXE, "Pemeriksaan", lambda t: t.remove(_row(t, "E7")))),
+        ("evaluation not lulus though A4 done", "EVAL", lambda r, a: _mod(a / UXE, "Pemeriksaan", lambda t: _row(t, "E5").__setitem__(3, "belum"))),
+        ("evaluation lulus without evidence", "EVAL", lambda r, a: _mod(a / UXE, "Pemeriksaan", lambda t: _row(t, "E5").__setitem__(4, ""))),
+        ("ux folder missing under rinci", "TAHAP", lambda r, a: shutil.rmtree(a / "ux")),
+        ("ux file missing under rinci", "TAHAP", lambda r, a: (a / "ux/EVALUASI.md").unlink()),
+        ("ux file header mismatch", "ID", lambda r, a: _sub(a / UXS, r"\A<!-- app: .* -->", "<!-- app: lain -->", 0)),
+        ("ux-depth invalid", "SET", lambda r, a: _sub(a / B, r"^ux-depth: rinci$", "ux-depth: sangat-rinci")),
+        ("sub-workflow template missing", "REPO", lambda r, a: (r / "sub/ux/templates/SISTEM.md").unlink()),
         ("stray file in apps", "STRAY", lambda r, a: (r / "apps/catatan.txt").write_text("x", encoding="utf-8")),
     ]
 
@@ -817,6 +1117,17 @@ def selftest():
     c4 = run_all(r)
     if c4:
         fails.append(("positive control (operator-confirmed sign-up)", c4[:3]))
+    r, a = fresh()
+    _sub(a / "BRIEF.md", r"^ux-depth: rinci$", "ux-depth: ringkas")
+    shutil.rmtree(a / "ux")
+    c5 = run_all(r)
+    if c5:
+        fails.append(("positive control (ux-depth ringkas without ux folder)", c5[:3]))
+    r, a = fresh()
+    _mod(a / "ux/SISTEM.md", "Kontras", lambda t: t.append(["garis", "latar", "teks-besar:judul", "3.66"]))
+    c6 = run_all(r)
+    if c6:
+        fails.append(("positive control (large-text pair with qualifying token)", c6[:3]))
     ms = mutations()
     for name, code, fn in ms:
         r, a = fresh()
@@ -829,7 +1140,7 @@ def selftest():
         print(f"SELFTEST MISS: {name} -> {info}")
     ctl = [f for f in fails if f[0].startswith(("positive", "app outside"))]
     missed = len(fails) - len(ctl)
-    print(f"selftest: {len(ms) - missed}/{len(ms)} mutations detected, {5 - len(ctl)}/5 controls pass")
+    print(f"selftest: {len(ms) - missed}/{len(ms)} mutations detected, {7 - len(ctl)}/7 controls pass")
     return not fails
 
 
@@ -854,6 +1165,8 @@ def main(argv):
         d = pathlib.Path(argv[2]).resolve()
         check_app(SELF, d, load_defaults(SELF, errs), errs, asof)
         return 0 if report(errs, "app") else 1
+    if cmd == "contrast":
+        return run_contrast(argv)
     if cmd == "repo":
         errs = []
         load_defaults(SELF, errs)

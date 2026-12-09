@@ -12,6 +12,13 @@ Accessed 2026-12-07. Paraphrased; verify at the source.
 | Sign-up requirement evidence | A1 | Provider pages rarely state phone requirements; explicit statements (for example "no credit card required") and enumerated sign-up procedures are the usable evidence | https://developers.cloudflare.com/fundamentals/account/create-account/ |
 | Zero-cost patterns | catalog/stacks.md | Free-tier limits and sign-up facts per provider collected from official pages | https://firebase.google.com/pricing |
 
+| Contrast ratios | UX sub-workflow | Normal text 4.5:1, large text 3:1 (large: 18 pt or 14 pt bold), UI components and focus indicators 3:1; thresholds are not rounded | https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html |
+| Non-text contrast | UX sub-workflow | UI components, states, and focus indicators need 3:1 against adjacent colors | https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html |
+| Target size | UX sub-workflow | 24 by 24 CSS px at AA, 44 by 44 at the enhanced level (this workflow's default) | https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html |
+| Reflow | UX sub-workflow | Content reflows at 320 CSS px width without two-dimensional scrolling | https://www.w3.org/WAI/WCAG22/Understanding/reflow.html |
+| Motion from interactions | UX sub-workflow | Interaction-triggered motion can be disabled; `prefers-reduced-motion` is a sufficient technique | https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html |
+| Relative luminance | check.py contrast | WCAG 2.2 glossary: coefficients 0.2126, 0.7152, 0.0722 and linearization threshold 0.04045 | https://www.w3.org/TR/WCAG22/ |
+
 ## This repo's own design choices
 
 - Mechanical cost gate (controls, estimate, headroom), traceability of capacity limits to cited fact numbers, and orphan checks are workflow controls chosen for verifiability.

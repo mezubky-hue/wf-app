@@ -36,6 +36,7 @@ Per layer (frontend, runtime, data, cache, storage, auth, queue, ci-cd, observab
 
 ## UX as text
 
+- With `ux-depth: rinci`, the detailed [UX sub-workflow](../sub/ux/WORKFLOW.md) adds users and tasks, a design system, wireframes, and an accessibility evaluation; `UX.md` stays the source of screens and flows.
 - **Screens** (`S1..`): purpose, elements, states. States include at least `normal` and `galat`; add `kosong` and `memuat` where data loads.
 - **Flows** (`U1..`): at least 3 steps joined with `->`, the screens involved, the API calls (`A..` or `-`), and the error path.
 - **Navigation:** every screen except the entry is the target of some transition.

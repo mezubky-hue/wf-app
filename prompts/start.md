@@ -15,6 +15,7 @@ UI/UX wishes (screens, flows, style): [...]
 Deploy target and method: [...]
 Cost mode: zero | low | full | custom   Budget USD/month: [...]
 Sign-up: no credit card yes|no, no phone number yes|no
+UX depth: ringkas | rinci (detailed UX sub-workflow)
 Must / must not: [...]
 Mode: checkpoint | auto
 Stop at: next decision point

@@ -11,6 +11,7 @@ Instruksi untuk agen berbahasa Inggris agar efisien; semua hasil yang dibaca man
 - **Biaya adalah gerbang.** Mode `zero`, `low`, `full`, atau `custom`; validator memeriksa kendali biaya tiap komponen, estimasi bulanan, dan rasio batas terhadap beban puncak (`headroom`).
 - **UI/UX sebagai teks.** Layar, keadaan, aliran, dan navigasi ditulis sebelum kode; layar atau endpoint yatim ditolak.
 - **Tanpa kartu dan tanpa HP.** `no-card` dan `no-phone` (default `yes`) mewajibkan setiap komponen gratis mengutip fakta syarat daftar. `tidak` hanya bila sumber resmi menyatakannya atau menguraikan prosedur daftar lengkap tanpa item itu; diam berarti `belum-dirinci`. Anda bisa mengonfirmasi sendiri lewat pendaftaran (`operator-konfirmasi`).
+- **Sub workflow UI/UX.** Dengan `ux-depth: rinci`, tahap A4 menjalankan [sub workflow UX](sub/ux/WORKFLOW.md): persona dan tugas, sistem desain (warna, kontras yang dihitung mesin menurut WCAG 2.2, tipografi, jarak, titik henti, komponen, interaksi), wireframe teks per layar dengan keadaan dan teks nyata, serta evaluasi aksesibilitas E1-E12. `python3 scripts/check.py contrast #RRGGBB #RRGGBB` menghitung rasio kontras.
 - **Multi-berkas.** Struktur proyek harus berupa beberapa berkas, bukan satu berkas.
 
 ## Mulai
