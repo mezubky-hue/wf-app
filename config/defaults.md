@@ -12,6 +12,7 @@ Global settings. Override per app in the `BRIEF.md` front matter (same key). Har
 | headroom | 2 | int 1-100 | Required ratio of a verified limit to the estimated peak usage (cost-mode zero, low, custom) |
 | no-card | yes | yes, no | yes: every `gratis` component must cite a sign-up fact with `kartu=tidak` (no credit card needed to sign up) |
 | no-phone | yes | yes, no | yes: every `gratis` component must cite a sign-up fact with `hp=tidak` (no phone number needed to sign up) |
+| brief-depth | ringkas | ringkas, rinci | ringkas: only `BRIEF.md`. rinci: also the brief sub-workflow in `apps/<slug>/brief/` ([`sub/brief/WORKFLOW.md`](../sub/brief/WORKFLOW.md)): scope, measurable success, assumptions, and a computed load model |
 | ux-depth | ringkas | ringkas, rinci | ringkas: only `UX.md` (screens, flows, navigation). rinci: also the UX sub-workflow in `apps/<slug>/ux/` ([`sub/ux/WORKFLOW.md`](../sub/ux/WORKFLOW.md)) |
 | backend-depth | ringkas | ringkas, rinci | ringkas: only `BLUEPRINT.md` (data, API, secrets). rinci: also the backend sub-workflow in `apps/<slug>/backend/` ([`sub/backend/WORKFLOW.md`](../sub/backend/WORKFLOW.md)) |
 | frontend-depth | ringkas | ringkas, rinci | ringkas: no frontend architecture file. rinci: also the frontend sub-workflow in `apps/<slug>/frontend/` ([`sub/frontend/WORKFLOW.md`](../sub/frontend/WORKFLOW.md)) |

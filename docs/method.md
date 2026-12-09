@@ -39,6 +39,7 @@ Per layer (frontend, runtime, data, cache, storage, auth, queue, ci-cd, observab
 - With `ux-depth: rinci`, the detailed [UX sub-workflow](../sub/ux/WORKFLOW.md) adds users and tasks, a design system, wireframes, and an accessibility evaluation; `UX.md` stays the source of screens and flows.
 - With `backend-depth: rinci`, the [backend sub-workflow](../sub/backend/WORKFLOW.md) adds a data model with computed sizing, an API contract, and a security matrix; `BLUEPRINT.md` stays the source of ids, methods, paths, auth, entities, and secret names.
 - With `frontend-depth: rinci`, the [frontend sub-workflow](../sub/frontend/WORKFLOW.md) maps every screen, state, flow API, and API error code to a route, component, call site, or UI behavior, and sets size and speed budgets.
+- With `brief-depth: rinci`, the [brief sub-workflow](../sub/brief/WORKFLOW.md) adds scope, measurable success criteria, assumptions with owners, and a computed load model that `STACK.md` Kapasitas and `backend/DATA.md` must cover.
 - **Screens** (`S1..`): purpose, elements, states. States include at least `normal` and `galat`; add `kosong` and `memuat` where data loads.
 - **Flows** (`U1..`): at least 3 steps joined with `->`, the screens involved, the API calls (`A..` or `-`), and the error path.
 - **Navigation:** every screen except the entry is the target of some transition.

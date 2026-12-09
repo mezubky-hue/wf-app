@@ -19,7 +19,7 @@ Input: an operator brief (purpose, fixed choices, deploy target, cost mode). Out
 
 | A | Stage | Artifact | Gate (observable) | Verifier | Decision |
 |---|---|---|---|---|---|
-| A0 | Brief | `BRIEF.md` | Purpose, load assumptions, fixed choices (`lapisan: nama`), open layers, deploy target, limits filled; settings valid | script | - |
+| A0 | Brief | `BRIEF.md` | Purpose, load assumptions, fixed choices (`lapisan: nama`), open layers, deploy target, limits filled; settings valid; with `brief-depth: rinci` the brief sub-workflow passes (scope, measurable success, assumptions, computed load) | script | - |
 | A1 | Facts | `STACK.md` Fakta | Every fact has URL and access date within `fact-max-age-days`, or is marked `belum-terverifikasi`; sign-up facts (`*-signup`) recorded for every free component when `no-card` or `no-phone` is yes | script + independent | - |
 | A2 | Stack | `STACK.md` Komponen, Kapasitas, Risiko, Alasan | Fixed choices present; cost mode rules pass; every limit traces to a fact; headroom met | script + operator | K1 |
 | A3 | Blueprint | `BLUEPRINT.md` | Multi-file structure; data, API (id, method, auth), secret names only; with `backend-depth: rinci` the backend sub-workflow passes (data model and sizing, API contract, security, evaluation) | script | - |
@@ -51,7 +51,7 @@ Gate failed: fix the cause; never change the gate. At most 2 repair rounds per g
 
 ## Sub-workflows
 
-A sub-workflow runs inside one parent stage, inherits the app's settings, cost mode, and decisions, writes its artifacts under `apps/<slug>/<name>/`, and its gate becomes part of the parent gate. It adds no stack components or cost; anything that would goes back to A2. Available: **UX** ([`sub/ux/WORKFLOW.md`](sub/ux/WORKFLOW.md)), enabled by `ux-depth: rinci`, runs inside A4; **Backend** ([`sub/backend/WORKFLOW.md`](sub/backend/WORKFLOW.md)), enabled by `backend-depth: rinci`, runs inside A3; **Frontend** ([`sub/frontend/WORKFLOW.md`](sub/frontend/WORKFLOW.md)), enabled by `frontend-depth: rinci`, runs inside A5.
+A sub-workflow runs inside one parent stage, inherits the app's settings, cost mode, and decisions, writes its artifacts under `apps/<slug>/<name>/`, and its gate becomes part of the parent gate. It adds no stack components or cost; anything that would goes back to A2. Available: **Brief** ([`sub/brief/WORKFLOW.md`](sub/brief/WORKFLOW.md)), enabled by `brief-depth: rinci`, runs inside A0; **UX** ([`sub/ux/WORKFLOW.md`](sub/ux/WORKFLOW.md)), enabled by `ux-depth: rinci`, runs inside A4; **Backend** ([`sub/backend/WORKFLOW.md`](sub/backend/WORKFLOW.md)), enabled by `backend-depth: rinci`, runs inside A3; **Frontend** ([`sub/frontend/WORKFLOW.md`](sub/frontend/WORKFLOW.md)), enabled by `frontend-depth: rinci`, runs inside A5.
 
 ## Changes after K1
 

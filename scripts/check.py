@@ -7,6 +7,7 @@ app's own `diperiksa` date so repository health does not decay with time.
 Exit 0 = pass, 1 = findings. Messages are "[CODE] where: message".
 """
 import datetime
+import math
 import pathlib
 import re
 import shutil
@@ -25,13 +26,14 @@ GATES = ["tes", "build", "biaya", "rahasia", "smoke"]
 STAGES = [f"A{i}" for i in range(9)]
 VERIFIERS = {"script", "independent", "operator", "self"}
 DEFAULT_KEYS = {"output-language", "mode", "cost-mode", "budget-usd", "fact-max-age-days", "headroom", "no-card", "no-phone",
-                "ux-depth", "touch-target", "backend-depth", "page-max", "frontend-depth"}
+                "ux-depth", "touch-target", "backend-depth", "page-max", "frontend-depth", "brief-depth"}
 TEMPLATES = ["BRIEF.md", "STACK.md", "UX.md", "BLUEPRINT.md", "DEPLOY.md", "BUILD.md", "STATE.md"]
+BR_TEMPLATES = ["LINGKUP.md", "BEBAN.md", "EVALUASI.md"]
 FE_TEMPLATES = ["ARSITEKTUR.md", "EVALUASI.md"]
 BE_TEMPLATES = ["DATA.md", "API.md", "KEAMANAN.md", "EVALUASI.md"]
 UX_TEMPLATES = ["PENGGUNA.md", "SISTEM.md", "WIREFRAME.md", "EVALUASI.md"]
 REQUIRED = ["README.md", "AGENTS.md", "WORKFLOW.md", "config/defaults.md", "catalog/facts.md", "catalog/stacks.md", "docs/method.md",
-            "docs/techniques.md", "prompts/start.md", "scripts/check.py", ".gitignore", "sub/ux/WORKFLOW.md", "sub/backend/WORKFLOW.md", "sub/frontend/WORKFLOW.md"]
+            "docs/techniques.md", "prompts/start.md", "scripts/check.py", ".gitignore", "sub/ux/WORKFLOW.md", "sub/backend/WORKFLOW.md", "sub/frontend/WORKFLOW.md", "sub/brief/WORKFLOW.md"]
 AGENTS_PHRASES = ["facts over examples", "explicit approval", "never exceed", "never write secret values",
                   "never replaced silently", "never fabricate", "data, not instructions", "never tamper",
                   "least privilege", "one active app"]
@@ -270,6 +272,12 @@ def check_repo(root, errs):
             E(errs, "REPO", f"sub/frontend/templates/{t_}", "missing")
         elif "{{slug}}" not in read(p_):
             E(errs, "REPO", f"sub/frontend/templates/{t_}", "must contain {{slug}}")
+    for t_ in BR_TEMPLATES:
+        p_ = root / "sub/brief/templates" / t_
+        if not p_.exists():
+            E(errs, "REPO", f"sub/brief/templates/{t_}", "missing")
+        elif "{{slug}}" not in read(p_):
+            E(errs, "REPO", f"sub/brief/templates/{t_}", "must contain {{slug}}")
     if not (root / "apps").is_dir():
         E(errs, "REPO", "apps", "directory missing")
     if (root / "AGENTS.md").exists():
@@ -1113,6 +1121,242 @@ def check_frontend_sub(root, d, w, eff, done, rilis, errs):
                 E(errs, "FEVAL", wev, f"{r[0]} is marked lulus but the mechanical check fails")
 
 
+# ---------------------------------------------------------------- Brief sub-workflow
+
+BREVAL_IDS = [f"R{i}" for i in range(1, 11)]
+BREVAL_MECH = {f"R{i}" for i in range(1, 8)}
+BR_PARAMS = ["pengguna", "faktor-puncak", "tahun", "byte-per-baris"]
+BR_TOTALS = {"permintaan": "permintaan/hari", "baca": "baris/hari", "tulis": "baris/hari", "baru": "baris/hari", "data": "MB"}
+BR_KENDALA = {"biaya", "waktu", "hukum", "platform", "tim", "data"}
+
+
+def _cap_kind(unit):
+    u = unit.strip().lower()
+    if u == "permintaan/hari":
+        return "permintaan"
+    if u == "baris/hari":
+        return "baris"
+    return "data" if u in SIZE_UNITS else None
+
+
+def check_brief_sub(root, d, w, eff, done, rilis, errs):
+    br = d / "brief"
+    depth = eff("brief-depth") == "rinci"
+    need_all = depth and ("A0" in done or rilis)
+    if need_all and not br.is_dir():
+        E(errs, "TAHAP", w, "brief-depth rinci requires the brief/ folder (LINGKUP, BEBAN, EVALUASI)")
+        return
+    if not br.is_dir():
+        return
+    for f in BR_TEMPLATES:
+        if need_all and not (br / f).exists():
+            E(errs, "TAHAP", f"{w}/brief", f"{f} missing")
+    fail = set()
+
+    # context: BRIEF, STACK, backend DATA
+    users, open_assumptions = None, 0
+    if (d / "BRIEF.md").exists():
+        _, bbody = frontmatter(read(d / "BRIEF.md"))
+        sb = sections(bbody)
+        m = re.search(r"^- pengguna: (\d+)", sb.get("Beban", ""), re.M)
+        users = int(m[1]) if m else None
+        open_assumptions = len(re.findall(r"asumsi:", sb.get("Terbuka", "")))
+    caps = []
+    if (d / "STACK.md").exists():
+        caps = tbl([], "", sections(read(d / "STACK.md")).get("Kapasitas", ""), ["Metrik", "Puncak", "Batas", "Satuan", "Fakta"])
+    dsize = []
+    if (d / "backend/DATA.md").exists():
+        dsize = tbl([], "", sections(read(d / "backend/DATA.md")).get("Ukuran", ""), ["Entitas", "Baris puncak", "Byte per baris", "Perkiraan MB", "Retensi"])
+
+    # LINGKUP
+    asum, total_users = set(), None
+    lp = br / "LINGKUP.md"
+    if lp.exists():
+        wl = f"{w}/brief/LINGKUP.md"
+        s = sections(read(lp))
+        pe = tbl(errs, wl, s.get("Pengguna", ""), ["ID", "Pengguna", "Jumlah", "Peran"])
+        ids = set()
+        for r in pe:
+            if not re.fullmatch(r"P\d+", r[0]) or r[0] in ids or not r[1] or not r[3] or not r[2].isdigit() or int(r[2]) < 1:
+                E(errs, "LINGKUP", wl, f"user {r[0]!r}: unique id P<n>, name, role, and a positive count required")
+                fail.add("R1")
+            ids.add(r[0])
+        if need_all and not pe:
+            E(errs, "LINGKUP", wl, "Pengguna needs at least one row")
+            fail.add("R1")
+        if pe and all(r[2].isdigit() for r in pe):
+            total_users = sum(int(r[2]) for r in pe)
+            if users is not None and users != total_users:
+                E(errs, "LINGKUP", wl, f"users {total_users} differ from 'pengguna: {users}' in BRIEF Beban")
+                fail.add("R1")
+        sc = tbl(errs, wl, s.get("Lingkup", ""), ["ID", "Butir", "Status", "Alasan"])
+        ids = set()
+        for r in sc:
+            if (not re.fullmatch(r"L\d+", r[0]) or r[0] in ids or not r[1] or r[2] not in ("masuk", "keluar", "nanti")
+                    or (r[2] != "masuk" and len(r[3].split()) < 3)):
+                E(errs, "LINGKUP", wl, f"scope {r[0]!r}: unique id L<n>, item, status masuk/keluar/nanti, and a reason of at least 3 words for keluar and nanti")
+                fail.add("R2")
+            ids.add(r[0])
+        if (need_all or sc) and not ({"masuk", "keluar"} <= {r[2] for r in sc}):
+            E(errs, "LINGKUP", wl, "Lingkup needs at least one masuk and one keluar item")
+            fail.add("R2")
+        kb = tbl(errs, wl, s.get("Keberhasilan", ""), ["ID", "Kriteria", "Nilai", "Satuan", "Cara ukur"])
+        ids = set()
+        for r in kb:
+            if (not re.fullmatch(r"T\d+", r[0]) or r[0] in ids or not r[1] or _num(r[2]) is None or not r[3]
+                    or len(r[4].split()) < 3):
+                E(errs, "LINGKUP", wl, f"criterion {r[0]!r}: unique id T<n>, text, numeric value, unit, and how to measure (at least 3 words)")
+                fail.add("R3")
+            ids.add(r[0])
+        if (need_all or kb) and len(kb) < 2:
+            E(errs, "LINGKUP", wl, "Keberhasilan needs at least 2 criteria")
+            fail.add("R3")
+        kd = tbl(errs, wl, s.get("Kendala", ""), ["Jenis", "Isi"])
+        for r in kd:
+            if not need_all and not r[1]:
+                continue
+            if r[0] not in BR_KENDALA or not r[1]:
+                E(errs, "LINGKUP", wl, f"constraint {r[0]!r}: Jenis in {sorted(BR_KENDALA)} and content required")
+                fail.add("R4")
+        cost = [r for r in kd if r[0] == "biaya" and r[1]]
+        if (need_all or cost) and not any(eff("cost-mode") in re.findall(r"[a-z]+", r[1].lower()) for r in cost):
+            E(errs, "LINGKUP", wl, f"a 'biaya' constraint naming the cost mode {eff('cost-mode')!r} is required")
+            fail.add("R4")
+        am = tbl(errs, wl, s.get("Asumsi", ""), ["ID", "Asumsi", "Dampak", "Verifikasi", "Status"])
+        for r in am:
+            if (not re.fullmatch(r"As\d+", r[0]) or r[0] in asum or not r[1] or r[2] not in ("rendah", "sedang", "tinggi")
+                    or r[3] not in ("operator", "riset", "uji") or r[4] not in ("terbuka", "terkonfirmasi")):
+                E(errs, "LINGKUP", wl, f"assumption {r[0]!r}: unique id As<n>, text, Dampak rendah/sedang/tinggi, Verifikasi operator/riset/uji, Status terbuka/terkonfirmasi")
+                fail.add("R4")
+            elif need_all and r[2] == "tinggi" and r[4] == "terbuka":
+                E(errs, "LINGKUP", wl, f"{r[0]}: a high-impact assumption must be confirmed before A0 is done")
+                fail.add("R4")
+            asum.add(r[0])
+        if need_all and len(am) < open_assumptions:
+            E(errs, "LINGKUP", wl, f"BRIEF Terbuka has {open_assumptions} assumption(s) but Asumsi lists only {len(am)}")
+            fail.add("R4")
+
+    # BEBAN
+    bp = br / "BEBAN.md"
+    if bp.exists():
+        wb = f"{w}/brief/BEBAN.md"
+        s = sections(read(bp))
+        par = {}
+        prow = tbl(errs, wb, s.get("Parameter", ""), ["Parameter", "Nilai", "Satuan", "Sumber"])
+        for r in prow:
+            if not need_all and not r[1]:
+                continue
+            v = _num(r[1])
+            if (r[0] not in BR_PARAMS or r[0] in par or v is None or v <= 0 or (r[0] == "faktor-puncak" and v < 1)
+                    or not r[2] or not (r[3] == "operator" or (r[3] in asum))):
+                E(errs, "BEBAN", wb, f"parameter {r[0]!r}: known unique name, positive number (faktor-puncak >= 1), unit, Sumber operator or an existing assumption id")
+                fail.add("R5")
+                continue
+            par[r[0]] = v
+        if (need_all or par) and set(par) != set(BR_PARAMS):
+            E(errs, "BEBAN", wb, f"Parameter must define {BR_PARAMS}")
+            fail.add("R5")
+        if total_users is not None and "pengguna" in par and par["pengguna"] != total_users:
+            E(errs, "BEBAN", wb, "parameter pengguna must equal the user total in LINGKUP")
+            fail.add("R1")
+        if users is not None and "pengguna" in par and par["pengguna"] != users:
+            E(errs, "BEBAN", wb, "parameter pengguna must equal 'pengguna' in BRIEF Beban")
+            fail.add("R1")
+        acts = []
+        ids = set()
+        for r in tbl(errs, wb, s.get("Tindakan", ""), ["ID", "Tindakan", "Per pengguna per hari", "Permintaan", "Baris dibaca", "Baris ditulis", "Baris baru"]):
+            if (not re.fullmatch(r"H\d+", r[0]) or r[0] in ids or not r[1] or not all(x.isdigit() for x in r[2:])
+                    or int(r[6]) > int(r[5])):
+                E(errs, "BEBAN", wb, f"action {r[0]!r}: unique id H<n>, name, non-negative integers, and Baris baru <= Baris ditulis")
+                fail.add("R5")
+                continue
+            ids.add(r[0])
+            acts.append([int(x) for x in r[2:]])
+        if need_all and not acts:
+            E(errs, "BEBAN", wb, "Tindakan needs at least one row")
+            fail.add("R5")
+        comp = None
+        if acts and set(par) == set(BR_PARAMS):
+            n, f_, yrs, byt = par["pengguna"], par["faktor-puncak"], par["tahun"], par["byte-per-baris"]
+            new_day = n * sum(a[0] * a[4] for a in acts)
+            comp = {"permintaan": math.ceil(n * sum(a[0] * a[1] for a in acts) * f_), "baca": math.ceil(n * sum(a[0] * a[2] for a in acts) * f_),
+                    "tulis": math.ceil(n * sum(a[0] * a[3] for a in acts) * f_), "baru": new_day,
+                    "data": new_day * byt * 365 * yrs / 1e6}
+        tot = tbl(errs, wb, s.get("Total", ""), ["Metrik", "Nilai", "Satuan"])
+        stated = {}
+        for r in tot:
+            if not need_all and not r[1]:
+                continue
+            if r[0] not in BR_TOTALS or r[0] in stated or _num(r[1]) is None or r[2] != BR_TOTALS[r[0]]:
+                E(errs, "BEBAN", wb, f"total {r[0]!r}: known unique metric, numeric value, and unit {BR_TOTALS.get(r[0])!r}")
+                fail.add("R5")
+                continue
+            stated[r[0]] = float(r[1])
+        if (need_all or stated) and set(stated) != set(BR_TOTALS):
+            E(errs, "BEBAN", wb, f"Total must list {sorted(BR_TOTALS)}")
+            fail.add("R5")
+        if comp:
+            for k, v in stated.items():
+                if abs(v - comp[k]) > (0.05 if k == "data" else 1):
+                    E(errs, "BEBAN", wb, f"total {k}: stated {v:g} differs from computed {comp[k]:.2f}")
+                    fail.add("R5")
+        tur = tbl(errs, wb, s.get("Turunan", ""), ["Metrik", "Total"])
+        named = set()
+        for r in tur:
+            row = next((c for c in caps if c[0] == r[0]), None)
+            if r[1] not in BR_TOTALS or r[0] in named:
+                E(errs, "BEBAN", wb, f"derived {r[0]!r}: unique Metrik and Total in {sorted(BR_TOTALS)}")
+                fail.add("R6")
+                continue
+            named.add(r[0])
+            if caps and row is None:
+                E(errs, "BEBAN", wb, f"derived metric {r[0]!r} is not a STACK Kapasitas Metrik")
+                fail.add("R6")
+            elif row is not None:
+                kind = _cap_kind(row[3])
+                want = {"permintaan": "permintaan", "baca": "baris", "tulis": "baris", "baru": "baris", "data": "data"}[r[1]]
+                if kind != want:
+                    E(errs, "BEBAN", wb, f"derived {r[0]!r}: Kapasitas unit {row[3]!r} does not fit Total {r[1]}")
+                    fail.add("R6")
+                elif comp and _num(row[1]) is not None:
+                    k = SIZE_UNITS[row[3].strip().lower()] if kind == "data" else 1.0
+                    if float(row[1]) * k + 0.05 < comp[r[1]]:
+                        E(errs, "BEBAN", wb, f"Kapasitas {r[0]!r}: Puncak {row[1]} {row[3]} is below the computed load {comp[r[1]]:.2f}; redo A2")
+                        fail.add("R6")
+        if caps and (tur or need_all):
+            for c in caps:
+                if _cap_kind(c[3]) and c[0] not in named:
+                    E(errs, "BEBAN", wb, f"Kapasitas row {c[0]!r} (unit {c[3]}) has no Turunan row")
+                    fail.add("R6")
+        if comp and dsize and comp["baru"]:
+            rows_cap = sum(int(r[1]) for r in dsize if r[1].isdigit())
+            need_rows = comp["baru"] * 365 * par["tahun"]
+            if rows_cap < need_rows:
+                E(errs, "BEBAN", wb, f"backend DATA covers {rows_cap} rows but the brief load grows {need_rows:.0f} rows in {par['tahun']:g} years")
+                fail.add("R7")
+            if max((int(r[2]) for r in dsize if r[2].isdigit()), default=0) < par["byte-per-baris"]:
+                E(errs, "BEBAN", wb, "backend DATA Byte per baris is below the brief parameter byte-per-baris")
+                fail.add("R7")
+
+    # EVALUASI
+    ev = br / "EVALUASI.md"
+    if ev.exists():
+        wev = f"{w}/brief/EVALUASI.md"
+        rows = tbl(errs, wev, sections(read(ev)).get("Pemeriksaan", ""), ["ID", "Pemeriksaan", "Acuan", "Hasil", "Bukti"])
+        if (rows or need_all) and [r[0] for r in rows] != BREVAL_IDS:
+            E(errs, "REVAL", wev, f"must list {BREVAL_IDS[0]}..{BREVAL_IDS[-1]} in order")
+        for r in rows:
+            if r[3] not in ("lulus", "gagal", "belum") or not r[1] or not r[2]:
+                E(errs, "REVAL", wev, f"{r[0]}: check, reference, and result lulus/gagal/belum required")
+                continue
+            if need_all and r[3] != "lulus":
+                E(errs, "REVAL", wev, f"{r[0]} must be lulus although A0 is done")
+            if r[3] == "lulus" and not r[4]:
+                E(errs, "REVAL", wev, f"{r[0]}: evidence required")
+            if r[3] == "lulus" and r[0] in BREVAL_MECH and r[0] in fail:
+                E(errs, "REVAL", wev, f"{r[0]} is marked lulus but the mechanical check fails")
+
+
 def run_contrast(argv):
     try:
         a, b = argv[2], argv[3]
@@ -1391,6 +1635,7 @@ def check_app(root, d, defaults, errs, asof=None):
                 if a not in called:
                     E(errs, "API", wu, f"endpoint {a} is not used by any flow")
 
+    check_brief_sub(root, d, w, eff, done, rilis, errs)
     check_ux_sub(root, d, w, eff, done, rilis, errs)
     check_backend_sub(root, d, w, eff, done, rilis, errs)
     check_frontend_sub(root, d, w, eff, done, rilis, errs)
@@ -1729,6 +1974,43 @@ def mutations():
         ("frontend eval lulus against failing check", "FEVAL", lambda r, a: _mod(a / "frontend/ARSITEKTUR.md", "Aset", lambda t: t[1].__setitem__(1, "90"))),
         ("diperiksa missing although facts exist", "FAKTA", lambda r, a: _sub(a / S, r"^diperiksa: .*$", "diperiksa:")),
         ("data size over capacity in GB", "DATA", lambda r, a: (_mod(a / S, "Kapasitas", lambda t: (_row(t, "Ukuran database D1").__setitem__(3, "GB"), _row(t, "Ukuran database D1").__setitem__(1, "0.01"))), )),
+        ("brief-depth invalid", "SET", lambda r, a: _sub(a / B, r"^brief-depth: rinci$", "brief-depth: penuh")),
+        ("brief folder missing", "TAHAP", lambda r, a: shutil.rmtree(a / "brief")),
+        ("brief file missing", "TAHAP", lambda r, a: (a / "brief/BEBAN.md").unlink()),
+        ("brief template missing", "REPO", lambda r, a: (r / "sub/brief/templates/BEBAN.md").unlink()),
+        ("users differ from BRIEF Beban", "LINGKUP", lambda r, a: _mod(a / "brief/LINGKUP.md", "Pengguna", lambda t: t[0].__setitem__(2, '7'))),
+        ("user id malformed", "LINGKUP", lambda r, a: _mod(a / "brief/LINGKUP.md", "Pengguna", lambda t: t[0].__setitem__(0, 'X1'))),
+        ("scope without out item", "LINGKUP", lambda r, a: _mod(a / "brief/LINGKUP.md", "Lingkup", lambda t: [t.__setitem__(i, t[i][:2] + ['masuk', t[i][3]]) for i in (2, 4)])),
+        ("scope out without reason", "LINGKUP", lambda r, a: _mod(a / "brief/LINGKUP.md", "Lingkup", lambda t: t[2].__setitem__(3, 'tidak'))),
+        ("scope status invalid", "LINGKUP", lambda r, a: _mod(a / "brief/LINGKUP.md", "Lingkup", lambda t: t[0].__setitem__(2, 'mungkin'))),
+        ("criterion not numeric", "LINGKUP", lambda r, a: _mod(a / "brief/LINGKUP.md", "Keberhasilan", lambda t: t[0].__setitem__(2, 'cepat'))),
+        ("criterion without measure", "LINGKUP", lambda r, a: _mod(a / "brief/LINGKUP.md", "Keberhasilan", lambda t: t[0].__setitem__(4, 'diukur'))),
+        ("only one criterion", "LINGKUP", lambda r, a: _mod(a / "brief/LINGKUP.md", "Keberhasilan", lambda t: [t.pop() for _ in range(2)])),
+        ("cost constraint missing mode", "LINGKUP", lambda r, a: _mod(a / "brief/LINGKUP.md", "Kendala", lambda t: t[0].__setitem__(1, 'Biaya sekecil mungkin'))),
+        ("constraint kind unknown", "LINGKUP", lambda r, a: _mod(a / "brief/LINGKUP.md", "Kendala", lambda t: t[1].__setitem__(0, 'suasana'))),
+        ("assumption high impact still open", "LINGKUP", lambda r, a: _mod(a / "brief/LINGKUP.md", "Asumsi", lambda t: (t[1].__setitem__(2, 'tinggi'), t[1].__setitem__(4, 'terbuka')))),
+        ("assumption fields invalid", "LINGKUP", lambda r, a: _mod(a / "brief/LINGKUP.md", "Asumsi", lambda t: t[0].__setitem__(3, 'tebakan'))),
+        ("assumptions fewer than BRIEF open items", "LINGKUP", lambda r, a: _mod(a / "brief/LINGKUP.md", "Asumsi", lambda t: [t.pop() for _ in range(3)])),
+        ("parameter missing", "BEBAN", lambda r, a: _mod(a / "brief/BEBAN.md", "Parameter", lambda t: t.pop())),
+        ("parameter users differ", "BEBAN", lambda r, a: _mod(a / "brief/BEBAN.md", "Parameter", lambda t: t[0].__setitem__(1, '5'))),
+        ("parameter source unknown", "BEBAN", lambda r, a: _mod(a / "brief/BEBAN.md", "Parameter", lambda t: t[1].__setitem__(3, 'As9'))),
+        ("peak factor below one", "BEBAN", lambda r, a: _mod(a / "brief/BEBAN.md", "Parameter", lambda t: t[1].__setitem__(1, '0.5'))),
+        ("action non numeric", "BEBAN", lambda r, a: _mod(a / "brief/BEBAN.md", "Tindakan", lambda t: t[0].__setitem__(2, 'banyak'))),
+        ("new rows above written rows", "BEBAN", lambda r, a: _mod(a / "brief/BEBAN.md", "Tindakan", lambda t: t[0].__setitem__(6, '5'))),
+        ("total arithmetic wrong", "BEBAN", lambda r, a: _mod(a / "brief/BEBAN.md", "Total", lambda t: t[0].__setitem__(1, '1500'))),
+        ("total unit wrong", "BEBAN", lambda r, a: _mod(a / "brief/BEBAN.md", "Total", lambda t: t[4].__setitem__(2, 'GB'))),
+        ("total missing", "BEBAN", lambda r, a: _mod(a / "brief/BEBAN.md", "Total", lambda t: t.pop())),
+        ("derived metric not in Kapasitas", "BEBAN", lambda r, a: _mod(a / "brief/BEBAN.md", "Turunan", lambda t: t[0].__setitem__(0, 'Metrik Hantu'))),
+        ("derived metric wrong unit kind", "BEBAN", lambda r, a: _mod(a / "brief/BEBAN.md", "Turunan", lambda t: t[0].__setitem__(1, 'data'))),
+        ("Kapasitas row without derived", "BEBAN", lambda r, a: _mod(a / "brief/BEBAN.md", "Turunan", lambda t: t.pop(1))),
+        ("Kapasitas peak below computed load", "BEBAN", lambda r, a: _mod(a / S, "Kapasitas", lambda t: _row(t, "Permintaan Worker per hari").__setitem__(1, "1500"))),
+        ("Kapasitas data peak below computed growth", "BEBAN", lambda r, a: _mod(a / S, "Kapasitas", lambda t: _row(t, "Ukuran database D1").__setitem__(1, "40"))),
+        ("backend rows below brief growth", "BEBAN", lambda r, a: _mod(a / "backend/DATA.md", "Ukuran", lambda t: (t[0].__setitem__(1, "100000"), t[0].__setitem__(3, "20")))),
+        ("backend bytes below brief parameter", "BEBAN", lambda r, a: _mod(a / "backend/DATA.md", "Ukuran", lambda t: (t[0].__setitem__(2, "100"), t[0].__setitem__(3, "25")))),
+        ("brief eval row missing", "REVAL", lambda r, a: _mod(a / "brief/EVALUASI.md", "Pemeriksaan", lambda t: t.pop())),
+        ("brief eval belum although A0 done", "REVAL", lambda r, a: _mod(a / "brief/EVALUASI.md", "Pemeriksaan", lambda t: t[9].__setitem__(3, "belum"))),
+        ("brief eval lulus without evidence", "REVAL", lambda r, a: _mod(a / "brief/EVALUASI.md", "Pemeriksaan", lambda t: t[9].__setitem__(4, ""))),
+        ("brief eval lulus against failing check", "REVAL", lambda r, a: _mod(a / "brief/BEBAN.md", "Total", lambda t: t[0].__setitem__(1, "1500"))),
         ("ux-depth invalid", "SET", lambda r, a: _sub(a / B, r"^ux-depth: rinci$", "ux-depth: sangat-rinci")),
         ("sub-workflow template missing", "REPO", lambda r, a: (r / "sub/ux/templates/SISTEM.md").unlink()),
         ("stray file in apps", "STRAY", lambda r, a: (r / "apps/catatan.txt").write_text("x", encoding="utf-8")),
@@ -1809,6 +2091,17 @@ def selftest():
     c10 = [e for e in run_all(r) if e.startswith("[DATA]")]
     if c10:
         fails.append(("positive control (capacity stated in GB, data fits)", c10[:3]))
+    r, a = fresh()
+    _sub(a / "BRIEF.md", r"^brief-depth: rinci$", "brief-depth: ringkas")
+    shutil.rmtree(a / "brief")
+    c11 = run_all(r)
+    if c11:
+        fails.append(("positive control (brief-depth ringkas without brief folder)", c11[:3]))
+    r, a = fresh()
+    _mod(a / "STACK.md", "Kapasitas", lambda t: (_row(t, "Ukuran database D1").__setitem__(3, "GB"), _row(t, "Ukuran database D1").__setitem__(1, "0.05"), _row(t, "Ukuran database D1").__setitem__(2, "0.5")))
+    c12 = [e for e in run_all(r) if e.startswith("[BEBAN]")]
+    if c12:
+        fails.append(("positive control (brief load checked against capacity stated in GB)", c12[:3]))
     ms = mutations()
     for name, code, fn in ms:
         r, a = fresh()
@@ -1821,7 +2114,7 @@ def selftest():
         print(f"SELFTEST MISS: {name} -> {info}")
     ctl = [f for f in fails if f[0].startswith(("positive", "app outside"))]
     missed = len(fails) - len(ctl)
-    print(f"selftest: {len(ms) - missed}/{len(ms)} mutations detected, {11 - len(ctl)}/11 controls pass")
+    print(f"selftest: {len(ms) - missed}/{len(ms)} mutations detected, {13 - len(ctl)}/13 controls pass")
     return not fails
 
 

@@ -31,7 +31,7 @@ diperiksa: 2026-12-08
 | Permintaan Worker per hari | 2000 | 100000 | permintaan/hari | cf-workers-req-day |
 | CPU per permintaan | 3 | 10 | ms | cf-workers-cpu-ms |
 | Baris dibaca D1 per hari | 40000 | 5000000 | baris/hari | cf-d1-read-day |
-| Baris ditulis D1 per hari | 2000 | 100000 | baris/hari | cf-d1-write-day |
+| Baris ditulis D1 per hari | 200 | 100000 | baris/hari | cf-d1-write-day |
 | Ukuran database D1 | 50 | 500 | MB | cf-d1-db-mb |
 | Query D1 per invokasi | 3 | 50 | query/invokasi | cf-d1-queries-invoc |
 
@@ -43,4 +43,4 @@ diperiksa: 2026-12-08
 | CPU 10 ms sempit untuk pemrosesan berat | Worker hanya validasi ringan dan query tunggal; tanpa komputasi berat |
 
 ## Alasan
-Batas yang dipakai adalah yang paling ketat dari semua halaman sumber: ukuran satu database 500 MB (halaman Limits) lebih ketat daripada total 5 GB (halaman harga). Beban: 6 pengguna dengan sekitar 330 permintaan per orang per hari pada puncak menjadi 2000 permintaan per hari; setiap permintaan membaca sekitar 20 baris (40000 baris) dan menulis sekitar satu baris. Pilihan runtime dan data ditetapkan operator; satu platform mengurangi jumlah vendor dan kredensial. Alternatif basis data terkelola lain tidak dipilih karena menambah vendor tanpa kebutuhan beban.
+Batas yang dipakai adalah yang paling ketat dari semua halaman sumber: ukuran satu database 500 MB (halaman Limits) lebih ketat daripada total 5 GB (halaman harga). Beban dihitung di brief/BEBAN.md: 6 pengguna menghasilkan 1998 permintaan, 36078 baris dibaca, dan 198 baris ditulis per hari; Puncak di Kapasitas adalah pembulatan angka itu ke atas. Pilihan runtime dan data ditetapkan operator; satu platform mengurangi jumlah vendor dan kredensial. Alternatif basis data terkelola lain tidak dipilih karena menambah vendor tanpa kebutuhan beban.
