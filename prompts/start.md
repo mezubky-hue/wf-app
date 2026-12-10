@@ -15,6 +15,7 @@ UI/UX wishes (screens, flows, style): [...]
 Deploy target and method: [...]
 Cost mode: zero | low | full | custom   Budget USD/month: [...]
 Sign-up: no credit card yes|no, no phone number yes|no
+Unclear points: research facts and best practices with sources, ask me about my intent, never assume silently (gap protocol)
 Brief depth: ringkas | rinci (detailed brief sub-workflow: scope, success criteria, computed load)
 UX depth: ringkas | rinci (detailed UX sub-workflow)
 Backend depth: ringkas | rinci (detailed backend sub-workflow); page size cap (default 100)

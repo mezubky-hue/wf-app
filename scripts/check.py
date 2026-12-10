@@ -27,7 +27,7 @@ STAGES = [f"A{i}" for i in range(9)]
 VERIFIERS = {"script", "independent", "operator", "self"}
 DEFAULT_KEYS = {"output-language", "mode", "cost-mode", "budget-usd", "fact-max-age-days", "headroom", "no-card", "no-phone",
                 "ux-depth", "touch-target", "backend-depth", "page-max", "frontend-depth", "brief-depth"}
-TEMPLATES = ["BRIEF.md", "STACK.md", "UX.md", "BLUEPRINT.md", "DEPLOY.md", "BUILD.md", "STATE.md"]
+TEMPLATES = ["BRIEF.md", "CELAH.md", "STACK.md", "UX.md", "BLUEPRINT.md", "DEPLOY.md", "BUILD.md", "STATE.md"]
 BR_TEMPLATES = ["LINGKUP.md", "BEBAN.md", "EVALUASI.md"]
 FE_TEMPLATES = ["ARSITEKTUR.md", "EVALUASI.md"]
 BE_TEMPLATES = ["DATA.md", "API.md", "KEAMANAN.md", "EVALUASI.md"]
@@ -36,7 +36,7 @@ REQUIRED = ["README.md", "AGENTS.md", "WORKFLOW.md", "config/defaults.md", "cata
             "docs/techniques.md", "prompts/start.md", "scripts/check.py", ".gitignore", "sub/ux/WORKFLOW.md", "sub/backend/WORKFLOW.md", "sub/frontend/WORKFLOW.md", "sub/brief/WORKFLOW.md"]
 AGENTS_PHRASES = ["facts over examples", "explicit approval", "never exceed", "never write secret values",
                   "never replaced silently", "never fabricate", "data, not instructions", "never tamper",
-                  "least privilege", "one active app"]
+                  "least privilege", "one active app", "gap protocol"]
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 SECRETS = [r"eyJ[A-Za-z0-9_-]{20,}", r"sk_(?:live|test)_[A-Za-z0-9]{8,}", r"AKIA[0-9A-Z]{16}", r"-----BEGIN [A-Z ]*KEY",
            r"(?:mongodb(?:\+srv)?|postgres(?:ql)?|mysql|redis|rediss)://[^\s:/<>]+:[^\s@<>]+@",
@@ -1357,6 +1357,63 @@ def check_brief_sub(root, d, w, eff, done, rilis, errs):
                 E(errs, "REVAL", wev, f"{r[0]} is marked lulus but the mechanical check fails")
 
 
+# ---------------------------------------------------------------- Gap protocol (CELAH.md)
+
+GAP_JENIS = ("fakta", "praktik", "niat")
+GAP_CARA = ("riset", "tanya", "bawaan")
+
+
+def check_celah(root, d, w, done, rilis, errs, asof, maxage):
+    cp = d / "CELAH.md"
+    if ("A0" in done or rilis) and not cp.exists():
+        E(errs, "TAHAP", w, "A0 done but CELAH.md missing (gap protocol)")
+    if not cp.exists():
+        return
+    wc = f"{w}/CELAH.md"
+    text = clean(read(cp))
+    ref = asof
+    if ref is None and (d / "STACK.md").exists():
+        ref = pdate(frontmatter(read(d / "STACK.md"))[0].get("diperiksa", ""))
+    ref = ref or datetime.date.today()
+    rows = tbl(errs, wc, text, ["ID", "Tahap", "Celah", "Jenis", "Cara", "Dampak", "Sumber", "Diakses", "Keputusan", "Status"])
+    if not rows and ("A0" in done or rilis) and "tidak ada celah" not in text.lower():
+        E(errs, "CELAH", wc, "no gaps listed: add rows, or state 'Tidak ada celah'")
+    ids = set()
+    for r in rows:
+        i, st, gap, jn, cr, dp, src, acc, dec, status = r
+        bad = (not re.fullmatch(r"C\d+", i) or i in ids or st not in STAGES or len(gap.split()) < 3 or jn not in GAP_JENIS
+               or cr not in GAP_CARA or dp not in ("rendah", "sedang", "tinggi") or status not in ("terbuka", "terkonfirmasi"))
+        ids.add(i)
+        if bad:
+            E(errs, "CELAH", wc, f"gap {i!r}: unique id C<n>, stage A0..A8, gap of at least 3 words, Jenis fakta/praktik/niat, Cara riset/tanya/bawaan, Dampak, Status")
+            continue
+        if jn == "niat" and cr == "riset":
+            E(errs, "CELAH", wc, f"{i}: research cannot settle the operator's intent; ask (tanya) or use a low-impact default (bawaan)")
+        if cr == "bawaan" and dp == "tinggi":
+            E(errs, "CELAH", wc, f"{i}: a high-impact gap cannot be settled by a default; stop and ask")
+        if cr == "riset":
+            urls = [u for u in re.split(r"[\s;,]+", src) if u]
+            hosts = set()
+            for u in urls:
+                m = re.fullmatch(r"https://([A-Za-z0-9.-]+)(?:/\S*)?", u)
+                if not m:
+                    hosts = None
+                    break
+                hosts.add(m[1].lower())
+            if not hosts or len(hosts) < (2 if dp == "tinggi" else 1):
+                E(errs, "CELAH", wc, f"{i}: research needs https sources ({'2 distinct hosts' if dp == 'tinggi' else 'at least 1'})")
+            dt = pdate(acc)
+            if dt is None or dt > ref or (ref - dt).days > maxage:
+                E(errs, "CELAH", wc, f"{i}: access date must be a valid date not after {ref} and within {maxage} days")
+        else:
+            if src not in ("operator", "-") or acc != "-":
+                E(errs, "CELAH", wc, f"{i}: Sumber must be 'operator' or '-' and Diakses '-' unless Cara is riset")
+        if (status == "terkonfirmasi" or cr == "bawaan") and len(dec.split()) < 3:
+            E(errs, "CELAH", wc, f"{i}: Keputusan of at least 3 words required")
+        if (st in done or rilis) and status == "terbuka" and dp in ("sedang", "tinggi"):
+            E(errs, "CELAH", wc, f"{i}: stage {st} is done but a {dp}-impact gap is still open; confirm it with the operator")
+
+
 def run_contrast(argv):
     try:
         a, b = argv[2], argv[3]
@@ -1635,6 +1692,7 @@ def check_app(root, d, defaults, errs, asof=None):
                 if a not in called:
                     E(errs, "API", wu, f"endpoint {a} is not used by any flow")
 
+    check_celah(root, d, w, done, rilis, errs, asof, maxage)
     check_brief_sub(root, d, w, eff, done, rilis, errs)
     check_ux_sub(root, d, w, eff, done, rilis, errs)
     check_backend_sub(root, d, w, eff, done, rilis, errs)
@@ -2011,6 +2069,27 @@ def mutations():
         ("brief eval belum although A0 done", "REVAL", lambda r, a: _mod(a / "brief/EVALUASI.md", "Pemeriksaan", lambda t: t[9].__setitem__(3, "belum"))),
         ("brief eval lulus without evidence", "REVAL", lambda r, a: _mod(a / "brief/EVALUASI.md", "Pemeriksaan", lambda t: t[9].__setitem__(4, ""))),
         ("brief eval lulus against failing check", "REVAL", lambda r, a: _mod(a / "brief/BEBAN.md", "Total", lambda t: t[0].__setitem__(1, "1500"))),
+        ("gaps file missing", "TAHAP", lambda r, a: (a / "CELAH.md").unlink()),
+        ("gap template missing", "REPO", lambda r, a: (r / "templates/CELAH.md").unlink()),
+        ("gap id duplicated", "CELAH", lambda r, a: _mod(a / "CELAH.md", "Daftar", lambda t: t[1].__setitem__(0, 'C1'))),
+        ("gap stage unknown", "CELAH", lambda r, a: _mod(a / "CELAH.md", "Daftar", lambda t: t[0].__setitem__(1, 'A9'))),
+        ("gap text too short", "CELAH", lambda r, a: _mod(a / "CELAH.md", "Daftar", lambda t: t[0].__setitem__(2, 'tidak jelas'))),
+        ("gap kind unknown", "CELAH", lambda r, a: _mod(a / "CELAH.md", "Daftar", lambda t: t[0].__setitem__(3, 'opini'))),
+        ("gap method unknown", "CELAH", lambda r, a: _mod(a / "CELAH.md", "Daftar", lambda t: t[0].__setitem__(4, 'tebak'))),
+        ("intent settled by research", "CELAH", lambda r, a: _mod(a / "CELAH.md", "Daftar", lambda t: (t[0].__setitem__(4, 'riset'), t[0].__setitem__(6, 'https://example.org/a'), t[0].__setitem__(7, '2026-12-08')))),
+        ("high impact settled by default", "CELAH", lambda r, a: _mod(a / "CELAH.md", "Daftar", lambda t: t[3].__setitem__(5, 'tinggi'))),
+        ("research without source", "CELAH", lambda r, a: _mod(a / "CELAH.md", "Daftar", lambda t: t[1].__setitem__(6, '-'))),
+        ("research source not https", "CELAH", lambda r, a: _mod(a / "CELAH.md", "Daftar", lambda t: t[1].__setitem__(6, 'http://contoh.dev/x'))),
+        ("high impact research with one host", "CELAH", lambda r, a: _mod(a / "CELAH.md", "Daftar", lambda t: t[1].__setitem__(5, 'tinggi'))),
+        ("research access date missing", "CELAH", lambda r, a: _mod(a / "CELAH.md", "Daftar", lambda t: t[1].__setitem__(7, '-'))),
+        ("research access date in the future", "CELAH", lambda r, a: _mod(a / "CELAH.md", "Daftar", lambda t: t[1].__setitem__(7, '2027-01-01'))),
+        ("research access date stale", "CELAH", lambda r, a: _mod(a / "CELAH.md", "Daftar", lambda t: t[1].__setitem__(7, '2026-01-01'))),
+        ("ask with a source url", "CELAH", lambda r, a: _mod(a / "CELAH.md", "Daftar", lambda t: t[0].__setitem__(6, 'https://example.org/a'))),
+        ("confirmed without decision", "CELAH", lambda r, a: _mod(a / "CELAH.md", "Daftar", lambda t: t[0].__setitem__(8, 'ya'))),
+        ("default without decision", "CELAH", lambda r, a: _mod(a / "CELAH.md", "Daftar", lambda t: t[3].__setitem__(8, '-'))),
+        ("open medium gap in a done stage", "CELAH", lambda r, a: _mod(a / "CELAH.md", "Daftar", lambda t: t[0].__setitem__(9, 'terbuka'))),
+        ("gap status invalid", "CELAH", lambda r, a: _mod(a / "CELAH.md", "Daftar", lambda t: t[0].__setitem__(9, 'selesai'))),
+        ("gap table emptied without statement", "CELAH", lambda r, a: _mod(a / "CELAH.md", "Daftar", lambda t: t.clear())),
         ("ux-depth invalid", "SET", lambda r, a: _sub(a / B, r"^ux-depth: rinci$", "ux-depth: sangat-rinci")),
         ("sub-workflow template missing", "REPO", lambda r, a: (r / "sub/ux/templates/SISTEM.md").unlink()),
         ("stray file in apps", "STRAY", lambda r, a: (r / "apps/catatan.txt").write_text("x", encoding="utf-8")),
@@ -2102,6 +2181,17 @@ def selftest():
     c12 = [e for e in run_all(r) if e.startswith("[BEBAN]")]
     if c12:
         fails.append(("positive control (brief load checked against capacity stated in GB)", c12[:3]))
+    r, a = fresh()
+    _mod(a / "CELAH.md", "Daftar", lambda t: t.clear())
+    _sub(a / "CELAH.md", r"^## Daftar$", "Tidak ada celah\n\n## Daftar")
+    c13 = run_all(r)
+    if c13:
+        fails.append(("positive control (no gaps with an explicit statement)", c13[:3]))
+    r, a = fresh()
+    _mod(a / "CELAH.md", "Daftar", lambda t: (t[1].__setitem__(5, "tinggi"), t[1].__setitem__(6, "https://developers.cloudflare.com/workers/platform/limits/ https://owasp.org/API-Security/")))
+    c14 = run_all(r)
+    if c14:
+        fails.append(("positive control (high-impact research with two hosts)", c14[:3]))
     ms = mutations()
     for name, code, fn in ms:
         r, a = fresh()
@@ -2114,7 +2204,7 @@ def selftest():
         print(f"SELFTEST MISS: {name} -> {info}")
     ctl = [f for f in fails if f[0].startswith(("positive", "app outside"))]
     missed = len(fails) - len(ctl)
-    print(f"selftest: {len(ms) - missed}/{len(ms)} mutations detected, {13 - len(ctl)}/13 controls pass")
+    print(f"selftest: {len(ms) - missed}/{len(ms)} mutations detected, {15 - len(ctl)}/15 controls pass")
     return not fails
 
 

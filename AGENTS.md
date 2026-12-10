@@ -16,6 +16,16 @@ Operating rules for any AI agent or model running this workflow. Instructions ar
 - Sign-up requirements (credit card, phone number) are facts too. Record `tidak` only when the official source says so explicitly or describes the full sign-up procedure without it; silence is `belum-dirinci`, never `tidak`. Community reports are labeled as such. The operator may confirm by signing up themselves (`operator-konfirmasi`).
 - Never rely on memory for limits or syntax; providers change them. Where sources disagree, prefer the official page with the later date and note the conflict.
 
+## Gaps: the gap protocol (no silent guessing)
+
+When the operator's input is unclear or too thin to decide, do not fill the hole with a guess. Classify each gap, handle it by class, and record it in `CELAH.md`:
+
+- **fakta** (how the world is: limits, prices, syntax, policies): research official sources now; record URL and access date.
+- **praktik** (the intent is settled but the technique is open: how to guard a token, how to paginate): search best practice in primary or standards sources (RFCs, OWASP, provider documentation), name the source, propose, and record. A proposal with medium or high impact is confirmed by the operator before its stage is done. Best practice is a sourced proposal, never a decision.
+- **niat** (what the operator wants: purpose, scope, users, budget, deadline, taste, risk appetite): research cannot answer it. Ask, at most 3 questions per turn. If the operator is absent, apply a conservative default of low impact, mark it `terbuka`, and ask at the next checkpoint. A high-impact intent gap stops the stage.
+- Never replace the operator's own numbers with "typical" ones: users, load, budget, and deadlines are never inferred from what is usual.
+- Prefer official and standards sources; report conflicts between sources. Research that yields no clear answer becomes a question, not a guess.
+
 ## Hard limits
 
 - Irreversible or outward-facing actions only with the operator's explicit approval for that action: deploy, create or modify cloud resources, sign up, add a payment method, upgrade a plan, send, publish, delete, change access.
