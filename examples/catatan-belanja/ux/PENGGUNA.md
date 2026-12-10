@@ -4,8 +4,14 @@
 ## Persona
 | ID | Persona | Konteks | Kebutuhan |
 |---|---|---|---|
-| P1 | Pencatat utama keluarga | Memakai ponsel di dapur dan di rumah, koneksi seluler kadang lambat | Menambah dan merapikan daftar dengan cepat |
-| P2 | Anggota keluarga yang berbelanja | Memakai ponsel sambil berdiri di toko dengan satu tangan | Mencentang item tanpa salah ketuk |
+| P1 | Pencatat utama keluarga | Mencatat dan merapikan daftar keluarga | Menambah dan merapikan daftar dengan cepat |
+| P2 | Anggota keluarga yang berbelanja | Berbelanja sambil memakai ponsel | Mencentang item tanpa salah ketuk |
+
+## Asal
+| Butir | Sumber |
+|---|---|
+| P1 | operator: operator menyebut satu orang mencatat dan merapikan daftar keluarga |
+| P2 | operator: operator menyebut anggota lain berbelanja sambil memakai ponsel |
 
 ## Tugas
 | ID | Persona | Tugas | Aliran | Ukuran sukses |

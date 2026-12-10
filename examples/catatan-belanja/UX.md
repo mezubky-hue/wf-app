@@ -23,6 +23,17 @@
 | S1 | S3 | tekan tautan Selesai |
 | S3 | S1 | tekan Kembali |
 
+## Asal
+| Butir | Sumber |
+|---|---|
+| S1 | lingkup:L1 |
+| S2 | lingkup:L1 |
+| S3 | lingkup:L2 |
+| U1 | lingkup:L1 |
+| U2 | lingkup:L1 |
+| U3 | lingkup:L2 |
+| Gaya | celah:C4 |
+
 ## Gaya
 Satu kolom, ramah layar ponsel; daftar besar dengan jarak lega; warna netral dengan satu aksen untuk tombol utama; teks bahasa Indonesia singkat dan ramah.
 

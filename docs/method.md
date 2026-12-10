@@ -32,7 +32,7 @@ Row: `Metrik | Puncak | Batas | Satuan | Fakta`. `Puncak` is the estimated peak 
 
 ## Stack selection
 
-Per layer (frontend, runtime, data, cache, storage, auth, queue, ci-cd, observabilitas): keep fixed choices; for open layers prefer the fewest components that meet the brief, native integrations, and fewer vendors. Compare at least two candidates for each open data or runtime layer in `Alasan` using verified facts only. Examples of providers in any file are illustrations, not a closed list.
+Per layer (frontend, runtime, data, cache, storage, auth, queue, realtime, ci-cd, observabilitas): keep fixed choices; for open layers prefer the fewest components that meet the brief, native integrations, and fewer vendors. Compare at least two candidates for each open data or runtime layer in `Alasan` using verified facts only. Examples of providers in any file are illustrations, not a closed list.
 
 ## UX as text
 

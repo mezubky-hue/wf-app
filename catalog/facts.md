@@ -110,7 +110,7 @@ Dasar tiap baris ada di teks Fakta: "eksplisit" bila halaman menyatakannya, "pro
 | fb-signup | Firebase Spark: "No payment method needed" (eksplisit); HP tidak disebut; butuh akun Google | kartu=tidak;hp=belum-dirinci | https://firebase.google.com/pricing | 2026-12-08 |
 | sb-signup | Supabase: halaman harga dan FAQ tidak menyebut kartu atau HP untuk paket Free | kartu=belum-dirinci;hp=belum-dirinci | https://supabase.com/docs/guides/platform/billing-faq | 2026-12-08 |
 | vc-signup | Vercel: staf Vercel di forum komunitas mengonfirmasi persyaratan verifikasi HP (komunitas, bukan dokumentasi); kartu tidak disebut | kartu=belum-dirinci;hp=ya | https://community.vercel.com/t/why-is-there-so-much-friction-in-the-signup-process-for-v0-app/30128 | 2026-12-08 |
-| render-signup | Render: halaman harga tidak menyebut kartu atau HP untuk paket gratis | kartu=belum-dirinci;hp=belum-dirinci | https://render.com/pricing | 2026-12-08 |
+| render-signup | Render: halaman harga tidak menyebut kartu atau HP; dokumen paket gratis menyatakan "Without a payment method" layanan gratis ditangguhkan saat bandwidth lewat batas, yang menyiratkan kartu opsional tetapi bukan pernyataan eksplisit soal pendaftaran | kartu=belum-dirinci;hp=belum-dirinci | https://render.com/docs/free | 2026-12-10 |
 | fly-signup | Fly.io: "All organizations (except for Linked Organizations) require a credit card on file" | kartu=ya;hp=belum-dirinci | https://docs.fly.io/about/pricing | 2026-12-08 |
 | dd-signup | Deno Deploy: halaman harga tidak menyebut kartu atau HP | kartu=belum-dirinci;hp=belum-dirinci | https://deno.com/deploy/pricing | 2026-12-08 |
 | cx-signup | Convex: halaman harga tidak menyebut kartu atau HP | kartu=belum-dirinci;hp=belum-dirinci | https://www.convex.dev/pricing | 2026-12-08 |
@@ -168,3 +168,40 @@ Dasar tiap baris ada di teks Fakta: "eksplisit" bila halaman menyatakannya, "pro
 | vc-hobby-projects | Hobby: jumlah proyek | 200 | https://vercel.com/docs/plans/hobby | 2026-12-08 |
 | vc-hobby-deploys-day | Hobby: deployment per hari | 100 | https://vercel.com/docs/plans/hobby | 2026-12-08 |
 | vc-hobby-wait-days | Hobby: bila melewati batas, tunggu hari sebelum fitur dipakai lagi (umumnya) | 30 | https://vercel.com/docs/plans/hobby | 2026-12-08 |
+
+## Realtime, autentikasi, penyimpanan, dan hosting (riset 2026-12-10)
+
+Diakses 2026-12-10; beberapa halaman dilayani dari salinan tersimpan alat fetch bertanggal 2026-12-06 sampai 2026-12-09. Pernyataan "tidak" pada syarat daftar hanya bila sumber menyatakannya atau memerinci seluruh prosedur daftar.
+
+| ID | Fakta | Nilai | Sumber | Diakses |
+|---|---|---|---|---|
+| ably-free-conn | Ably Free: koneksi realtime bersamaan | 500 | https://ably.com/docs/platform/pricing/limits | 2026-12-10 |
+| ably-free-msg-month | Ably Free: pesan terkirim dan diterima per bulan | 6000000 | https://ably.com/docs/platform/pricing/limits | 2026-12-10 |
+| ably-free-channels | Ably Free: kanal aktif bersamaan | 500 | https://ably.com/docs/platform/pricing/limits | 2026-12-10 |
+| ably-free-rate | Ably Free: pesan per detik | 500 | https://ably.com/docs/platform/pricing/limits | 2026-12-10 |
+| ably-signup | Ably: halaman harga menyatakan "Free to start, no credit card" (eksplisit); HP tidak disebut | kartu=tidak;hp=belum-dirinci | https://ably.com/pricing | 2026-12-10 |
+| pusher-free-conn | Pusher Channels Sandbox: koneksi bersamaan maksimum | 100 | https://pusher.com/channels/pricing/ | 2026-12-10 |
+| pusher-free-msg-day | Pusher Channels Sandbox: pesan per hari | 200000 | https://pusher.com/channels/pricing/ | 2026-12-10 |
+| pusher-signup | Pusher: halaman harga tidak menyebut kartu atau HP untuk Sandbox | kartu=belum-dirinci;hp=belum-dirinci | https://pusher.com/channels/pricing/ | 2026-12-10 |
+| sb-rt-conn | Supabase Realtime Free: koneksi bersamaan | 200 | https://supabase.com/docs/guides/realtime/limits | 2026-12-10 |
+| sb-rt-msg-sec | Supabase Realtime Free: pesan per detik | 100 | https://supabase.com/docs/guides/realtime/limits | 2026-12-10 |
+| sb-rt-payload-kb | Supabase Realtime Free: ukuran payload broadcast (KB) | 256 | https://supabase.com/docs/guides/realtime/limits | 2026-12-10 |
+| fb-rtdb-conn | Firebase Spark Realtime Database: koneksi bersamaan | 100 | https://firebase.google.com/pricing | 2026-12-10 |
+| fb-rtdb-storage-gb | Firebase Spark Realtime Database: penyimpanan (GB) | 1 | https://firebase.google.com/pricing | 2026-12-10 |
+| fb-rtdb-download-gb | Firebase Spark Realtime Database: unduhan per bulan (GB) | 10 | https://firebase.google.com/pricing | 2026-12-10 |
+| fb-auth-mau | Firebase Spark Authentication (Identity Platform): MAU; autentikasi telepon tidak gratis di Spark, ditagih per SMS di Blaze | 50000 | https://firebase.google.com/pricing | 2026-12-10 |
+| fb-storage-spark | Firebase Cloud Storage: semua baris kuota ditandai Not applicable di Spark dan kuota gratis hanya tercantum di Blaze; halaman tidak menyatakan "butuh Blaze" secara eksplisit | belum-dirinci | https://firebase.google.com/pricing | 2026-12-10 |
+| b2-free-gb | Backblaze B2: penyimpanan pertama gratis (GB) | 10 | https://www.backblaze.com/cloud-storage/pricing | 2026-12-10 |
+| b2-egress-x | Backblaze B2: egress gratis hingga kelipatan penyimpanan rata-rata bulanan (kali) | 3 | https://www.backblaze.com/cloud-storage/pricing | 2026-12-10 |
+| b2-signup | Backblaze B2: prosedur pembuatan akun hanya email terverifikasi, kata sandi, wilayah data, dan syarat layanan; kartu dan HP tidak disebut (SMS 2FA baru tersedia setelah pembayaran pertama) | kartu=tidak;hp=tidak | https://backblaze.com/b2/docs/quick_account.html | 2026-12-10 |
+| cld-free-credits | Cloudinary Free: kredit per bulan (1 kredit = 1000 transformasi, 1 GB penyimpanan terkelola, atau 1 GB bandwidth gambar) | 25 | https://cloudinary.com/pricing | 2026-12-10 |
+| cld-signup | Cloudinary Free: "No credit card required" (eksplisit); HP tidak disebut | kartu=tidak;hp=belum-dirinci | https://cloudinary.com/pricing | 2026-12-10 |
+| auth0-free-mau | Auth0 Free: MAU; domain kustom butuh verifikasi kartu | 25000 | https://auth0.com/pricing | 2026-12-10 |
+| auth0-signup | Auth0 Free: "No credit card needed to sign up" (eksplisit); HP tidak disebut | kartu=tidak;hp=belum-dirinci | https://auth0.com/pricing | 2026-12-10 |
+| kinde-free-mau | Kinde Free: MAU; masuk tanpa kata sandi lewat telepon dan MFA SMS dibatasi 10 SMS | 10500 | https://kinde.com/pricing/ | 2026-12-10 |
+| kinde-signup | Kinde Free: "No credit card required" (eksplisit); HP tidak disebut | kartu=tidak;hp=belum-dirinci | https://kinde.com/pricing/ | 2026-12-10 |
+| render-free-hours | Render Free: jam instans per bulan per workspace; layanan ditangguhkan sampai bulan berikutnya bila habis | 750 | https://render.com/docs/free | 2026-12-10 |
+| render-spindown-min | Render Free: menit tanpa lalu lintas (HTTP dan pesan WebSocket dari koneksi yang ada) sebelum layanan dimatikan; bangun sekitar satu menit | 15 | https://render.com/docs/free | 2026-12-10 |
+| render-pg-days | Render Free Postgres: kedaluwarsa setelah hari; 14 hari masa tenggang sebelum dihapus; 1 GB, tanpa cadangan | 30 | https://render.com/docs/free | 2026-12-10 |
+| hf-docker-paid | Hugging Face Spaces: Docker dan Gradio Spaces butuh paket berbayar untuk akun pribadi gratis (pengecualian: 2 Gradio Spaces ZeroGPU); Static Spaces gratis; disk tidak persisten | belum-dirinci | https://huggingface.co/docs/hub/spaces-overview | 2026-12-10 |
+| koyeb-pro | Koyeb: halaman harga tidak mencantumkan paket gratis untuk komputasi; paket terendah Pro (USD per bulan) dengan USD 10 komputasi termasuk; Postgres "Free 5h" tanpa penjelasan | 29 | https://www.koyeb.com/pricing | 2026-12-10 |

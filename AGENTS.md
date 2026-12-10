@@ -24,6 +24,7 @@ When the operator's input is unclear or too thin to decide, do not fill the hole
 - **praktik** (the intent is settled but the technique is open: how to guard a token, how to paginate): search best practice in primary or standards sources (RFCs, OWASP, provider documentation), name the source, propose, and record. A proposal with medium or high impact is confirmed by the operator before its stage is done. Best practice is a sourced proposal, never a decision.
 - **niat** (what the operator wants: purpose, scope, users, budget, deadline, taste, risk appetite): research cannot answer it. Ask, at most 3 questions per turn. If the operator is absent, apply a conservative default of low impact, mark it `terbuka`, and ask at the next checkpoint. A high-impact intent gap stops the stage.
 - Never replace the operator's own numbers with "typical" ones: users, load, budget, and deadlines are never inferred from what is usual.
+- **UI, flows, copy, and style are intent.** Never invent a screen, flow, behavior, text, or visual style. Each traces to the operator's words, an in-scope item of the brief, or a `niat` gap (`UX.md` Asal). A proposal is offered as a labeled option for the operator to choose, not written as if it were decided.
 - Prefer official and standards sources; report conflicts between sources. Research that yields no clear answer becomes a question, not a guess.
 
 ## Hard limits

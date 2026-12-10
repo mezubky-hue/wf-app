@@ -15,7 +15,7 @@ import sys
 import tempfile
 
 SELF = pathlib.Path(__file__).resolve().parent.parent
-LAYERS = {"frontend", "runtime", "data", "cache", "storage", "auth", "queue", "ci-cd", "observabilitas"}
+LAYERS = {"frontend", "runtime", "data", "cache", "storage", "auth", "queue", "realtime", "ci-cd", "observabilitas"}
 PLANS = {"gratis", "berbayar", "mandiri"}
 CONTROLS = {"batas-keras", "jeda-otomatis", "tanpa-kartu", "hanya-peringatan", "tidak-ada", "tidak-berlaku"}
 STRONG = {"batas-keras", "jeda-otomatis", "tanpa-kartu"}
@@ -365,6 +365,45 @@ def nofence(s):
     return FENCE.sub("", s)
 
 
+def load_origins(d):
+    celah, lingkup = {}, {}
+    if (d / "CELAH.md").exists():
+        for r in tbl([], "", clean(read(d / "CELAH.md")), ["ID", "Tahap", "Celah", "Jenis", "Cara", "Dampak", "Sumber", "Diakses", "Keputusan", "Status"]):
+            celah[r[0]] = r
+    if (d / "brief/LINGKUP.md").exists():
+        for r in tbl([], "", sections(read(d / "brief/LINGKUP.md")).get("Lingkup", ""), ["ID", "Butir", "Status", "Alasan"]):
+            lingkup[r[0]] = r
+    return celah, lingkup
+
+
+def check_origins(errs, where, rows, expected, d, complete):
+    """Every UI item (screen, flow, style, persona) traces to the operator, an in-scope item, or an intent gap."""
+    celah, lingkup = load_origins(d)
+    got = {}
+    for b, s in rows:
+        if b not in expected or b in got:
+            E(errs, "ASAL", where, f"origin row {b!r}: must be a known item, listed once")
+            continue
+        got[b] = s
+        m = re.fullmatch(r"lingkup:(L\d+)", s)
+        g = re.fullmatch(r"celah:(C\d+)", s)
+        if s.startswith("operator:"):
+            if len(s[9:].split()) < 3:
+                E(errs, "ASAL", where, f"{b}: 'operator:' needs the operator's words or a summary of at least 3 words")
+        elif m:
+            if m[1] not in lingkup or lingkup[m[1]][2] != "masuk":
+                E(errs, "ASAL", where, f"{b}: {m[1]} must be an in-scope (masuk) item in brief/LINGKUP.md")
+        elif g:
+            c = celah.get(g[1])
+            if c is None or c[3] != "niat" or c[4] == "riset":
+                E(errs, "ASAL", where, f"{b}: {g[1]} must be an intent (niat) gap in CELAH.md settled by asking or a low-impact default")
+        else:
+            E(errs, "ASAL", where, f"{b}: source must be 'operator: <words>', 'lingkup:L<n>', or 'celah:C<n>'")
+    if complete:
+        for b in sorted(expected - set(got)):
+            E(errs, "ASAL", where, f"{b}: no origin recorded; UI, flows, and style are never invented")
+
+
 def check_ux_sub(root, d, w, eff, done, rilis, errs):
     ux = d / "ux"
     need_all = eff("ux-depth") == "rinci" and ("A4" in done or rilis)
@@ -543,6 +582,7 @@ def check_ux_sub(root, d, w, eff, done, rilis, errs):
         per = tbl(errs, wpg, s.get("Persona", ""), ["ID", "Persona", "Konteks", "Kebutuhan"])
         tug = tbl(errs, wpg, s.get("Tugas", ""), ["ID", "Persona", "Tugas", "Aliran", "Ukuran sukses"])
         pids = {r[0] for r in per}
+        check_origins(errs, wpg, tbl(errs, wpg, s.get("Asal", ""), ["Butir", "Sumber"]), pids, d, need_all)
         if len(per) > 3 or any(not re.fullmatch(r"P\d+", r[0]) or not all(r[1:]) for r in per) or len(pids) != len(per):
             E(errs, "PENGGUNA", wpg, "at most 3 personas with id P<n>, name, context, and needs")
         covered = set()
@@ -1658,6 +1698,8 @@ def check_app(root, d, defaults, errs, asof=None):
             states = set(ids_in(r[4]))
             if not re.fullmatch(r"S\d+", r[0]) or not r[1] or not r[2] or not r[3] or not {"normal", "galat"} <= states:
                 E(errs, "UX", wu, f"screen {r[0]!r}: id S<n>, purpose, elements, and states including normal and galat required")
+        check_origins(errs, wu, tbl(errs, wu, su.get("Asal", ""), ["Butir", "Sumber"]), set(sids) | {r[0] for r in flw} | {"Gaya"}, d,
+                      "A4" in done or rilis)
         used = set()
         for r in flw:
             fid, name, steps, sc, ap, err = r
@@ -1784,6 +1826,10 @@ def run_all(root, asof=None):
 
 
 # ---------------------------------------------------------------- selftest
+
+def _origins_to_operator(a):
+    _mod(a / "UX.md", "Asal", lambda t: [r.__setitem__(1, "operator: operator menyebut butir ini secara langsung") for r in t])
+
 
 def _sub(p, pat, rep, flags=re.M):
     t = read(p)
@@ -2090,6 +2136,20 @@ def mutations():
         ("open medium gap in a done stage", "CELAH", lambda r, a: _mod(a / "CELAH.md", "Daftar", lambda t: t[0].__setitem__(9, 'terbuka'))),
         ("gap status invalid", "CELAH", lambda r, a: _mod(a / "CELAH.md", "Daftar", lambda t: t[0].__setitem__(9, 'selesai'))),
         ("gap table emptied without statement", "CELAH", lambda r, a: _mod(a / "CELAH.md", "Daftar", lambda t: t.clear())),
+        ("screen origin missing", "ASAL", lambda r, a: _mod(a / "UX.md", "Asal", lambda t: t.pop(0))),
+        ("flow origin missing", "ASAL", lambda r, a: _mod(a / "UX.md", "Asal", lambda t: t.pop(4))),
+        ("style origin missing", "ASAL", lambda r, a: _mod(a / "UX.md", "Asal", lambda t: t.pop())),
+        ("origin item unknown", "ASAL", lambda r, a: _mod(a / "UX.md", "Asal", lambda t: t[0].__setitem__(0, 'S9'))),
+        ("origin item duplicated", "ASAL", lambda r, a: _mod(a / "UX.md", "Asal", lambda t: t.append(list(t[0])))),
+        ("origin source free text", "ASAL", lambda r, a: _mod(a / "UX.md", "Asal", lambda t: t[0].__setitem__(1, 'umumnya begitu'))),
+        ("origin operator too short", "ASAL", lambda r, a: _mod(a / "UX.md", "Asal", lambda t: t[0].__setitem__(1, 'operator: ya'))),
+        ("origin scope item unknown", "ASAL", lambda r, a: _mod(a / "UX.md", "Asal", lambda t: t[0].__setitem__(1, 'lingkup:L9'))),
+        ("origin scope item out of scope", "ASAL", lambda r, a: _mod(a / "UX.md", "Asal", lambda t: t[0].__setitem__(1, 'lingkup:L3'))),
+        ("origin gap unknown", "ASAL", lambda r, a: _mod(a / "UX.md", "Asal", lambda t: t[6].__setitem__(1, 'celah:C9'))),
+        ("origin gap is not intent", "ASAL", lambda r, a: _mod(a / "UX.md", "Asal", lambda t: t[6].__setitem__(1, 'celah:C3'))),
+        ("persona origin missing", "ASAL", lambda r, a: _mod(a / "ux/PENGGUNA.md", "Asal", lambda t: t.pop())),
+        ("persona origin invented", "ASAL", lambda r, a: _mod(a / "ux/PENGGUNA.md", "Asal", lambda t: t[0].__setitem__(1, 'riset pasar'))),
+        ("origin table removed from UX.md", "ASAL", lambda r, a: _sub(a / "UX.md", r"^## Asal$", "## Lain")),
         ("ux-depth invalid", "SET", lambda r, a: _sub(a / B, r"^ux-depth: rinci$", "ux-depth: sangat-rinci")),
         ("sub-workflow template missing", "REPO", lambda r, a: (r / "sub/ux/templates/SISTEM.md").unlink()),
         ("stray file in apps", "STRAY", lambda r, a: (r / "apps/catatan.txt").write_text("x", encoding="utf-8")),
@@ -2173,6 +2233,8 @@ def selftest():
     r, a = fresh()
     _sub(a / "BRIEF.md", r"^brief-depth: rinci$", "brief-depth: ringkas")
     shutil.rmtree(a / "brief")
+    _origins_to_operator(a)
+    _mod(a / "ux/PENGGUNA.md", "Asal", lambda t: [x.__setitem__(1, "operator: operator menyebut butir ini secara langsung") for x in t])
     c11 = run_all(r)
     if c11:
         fails.append(("positive control (brief-depth ringkas without brief folder)", c11[:3]))
@@ -2184,6 +2246,7 @@ def selftest():
     r, a = fresh()
     _mod(a / "CELAH.md", "Daftar", lambda t: t.clear())
     _sub(a / "CELAH.md", r"^## Daftar$", "Tidak ada celah\n\n## Daftar")
+    _origins_to_operator(a)
     c13 = run_all(r)
     if c13:
         fails.append(("positive control (no gaps with an explicit statement)", c13[:3]))
