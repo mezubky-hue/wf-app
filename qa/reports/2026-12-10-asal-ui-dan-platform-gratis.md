@@ -38,7 +38,7 @@ Sumber halaman resmi, diakses 2026-12-10 (sebagian dari salinan tersimpan alat f
 
 Tidak cocok untuk nol biaya menurut halaman resmi: Hugging Face Docker Spaces (butuh paket berbayar; Static Spaces gratis), Koyeb (tidak ada paket komputasi gratis yang tercantum), Fly.io (kartu wajib; sudah ada di katalog), Appwrite (halaman harga tidak memuat batas Free sehingga tetap `belum-dirinci`).
 
-Perubahan katalog: 31 fakta baru, satu pembaruan (`render-signup`), tujuh pola baru (`s-cf-ably`, `s-cf-pusher`, `s-cf-b2`, `s-cloudinary`, `s-auth0`, `s-kinde`, `s-render`), pembaruan `s-firebase` dan `s-supabase`, dan lapisan baru `realtime` di daftar lapisan. Kolom `Daftar` setiap pola dihitung validator dari fakta syarat daftarnya.
+Perubahan katalog: 30 fakta baru, satu pembaruan (`render-signup`), tujuh pola baru (`s-cf-ably`, `s-cf-pusher`, `s-cf-b2`, `s-cloudinary`, `s-auth0`, `s-kinde`, `s-render`), pembaruan `s-firebase` dan `s-supabase`, dan lapisan baru `realtime` di daftar lapisan. Kolom `Daftar` setiap pola dihitung validator dari fakta syarat daftarnya.
 
 ## Hasil eksekusi
 
