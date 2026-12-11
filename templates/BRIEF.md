@@ -11,7 +11,7 @@ status: draf
 <!-- Load assumptions, one per line: "- metrik: angka satuan" (users, requests, data size, peak). -->
 
 ## Ditetapkan
-<!-- Operator-fixed choices, one per line: "- lapisan: nama". Layers: frontend, runtime, data, cache, storage, auth, queue, realtime, ci-cd, observabilitas. -->
+<!-- Operator-fixed choices, one per line: "- lapisan: nama". Layers: frontend, runtime, data, cache, storage, auth, queue, realtime, ci-cd, observabilitas. UI element preferences, one per line: "- elemen-<category>: name" with category css, komponen, ikon, font, interaksi, grafik (for example "- elemen-css: tailwind"). -->
 
 ## Terbuka
 <!-- Layers or decisions left to the agent; assumptions made. -->

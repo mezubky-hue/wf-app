@@ -62,6 +62,16 @@ Satu kolom yang lega dan mudah dibaca dengan satu tangan; hierarki jelas lewat u
 | daftar-item | tidak | normal, kosong | teks, teks-lembut, badan, j2 | - | Dibacakan sebagai daftar dengan jumlah item |
 | banner-galat | tidak | normal | galat, permukaan, kecil, j3 | - | Berisi ikon dan teks, bukan hanya warna |
 
+## Elemen
+| Kategori | Pilihan | Dasar |
+|---|---|---|
+| css | e-css-polos | polos |
+| komponen | e-komp-polos | polos |
+| ikon | e-ikon-lucide | operator: ikon Lucide dipilih operator |
+| font | e-font-sistem | polos |
+| interaksi | e-int-polos | polos |
+| grafik | tidak-perlu | tidak ada grafik di layar mana pun |
+
 ## Interaksi
 | ID | Pemicu | Respons | Umpan balik | Gerak |
 |---|---|---|---|---|

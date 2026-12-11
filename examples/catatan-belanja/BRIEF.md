@@ -22,6 +22,7 @@ Aplikasi web kecil untuk satu keluarga mencatat daftar belanja bersama: tambah i
 - runtime: Cloudflare Workers
 - data: Cloudflare D1
 - ci-cd: Wrangler
+- elemen-ikon: lucide
 
 ## Terbuka
 - frontend diserahkan ke agen; asumsi: HTML dan JavaScript statis tanpa kerangka kerja berat.

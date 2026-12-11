@@ -27,6 +27,12 @@ When the operator's input is unclear or too thin to decide, do not fill the hole
 - **UI, flows, copy, and style are intent.** Never invent a screen, flow, behavior, text, or visual style. Each traces to the operator's words, an in-scope item of the brief, or a `niat` gap (`UX.md` Asal). A proposal is offered as a labeled option for the operator to choose, not written as if it were decided.
 - Prefer official and standards sources; report conflicts between sources. Research that yields no clear answer becomes a question, not a guess.
 
+## Only what the app needs
+
+- Use only the layers the app needs: one component when one layer is needed, two when two are. `STACK.md` Kebutuhan answers every layer `ya` or `tidak` with an origin or a reason; never add a layer or component because a pattern, example, or catalog entry has one.
+- UI elements (CSS, components, icons, fonts, interaction, charts) come from [`catalog/elemen.md`](catalog/elemen.md) or a named custom choice. The no-dependency option is the default; a library needs an origin (operator preference, in-scope item, or a recorded gap). Operator preferences (`- elemen-<category>: name` in BRIEF Ditetapkan) are binding. Choices go in `ux/SISTEM.md` Elemen.
+- Once a built app exists its `README.md` opens with "Batasan dan estimasi": every Kapasitas limit, the estimated peak, the share used, `aman` or `ketat`, and what happens past the limit. A limit is disclosed, not a blocker: a tight margin is written down as `ketat`, while a peak above a limit still stops the build unless cost-mode is `full`.
+
 ## Hard limits
 
 - Irreversible or outward-facing actions only with the operator's explicit approval for that action: deploy, create or modify cloud resources, sign up, add a payment method, upgrade a plan, send, publish, delete, change access.

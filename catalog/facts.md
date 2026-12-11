@@ -205,3 +205,76 @@ Diakses 2026-12-10; beberapa halaman dilayani dari salinan tersimpan alat fetch 
 | render-pg-days | Render Free Postgres: kedaluwarsa setelah hari; 14 hari masa tenggang sebelum dihapus; 1 GB, tanpa cadangan | 30 | https://render.com/docs/free | 2026-12-10 |
 | hf-docker-paid | Hugging Face Spaces: Docker dan Gradio Spaces butuh paket berbayar untuk akun pribadi gratis (pengecualian: 2 Gradio Spaces ZeroGPU); Static Spaces gratis; disk tidak persisten | belum-dirinci | https://huggingface.co/docs/hub/spaces-overview | 2026-12-10 |
 | koyeb-pro | Koyeb: halaman harga tidak mencantumkan paket gratis untuk komputasi; paket terendah Pro (USD per bulan) dengan USD 10 komputasi termasuk; Postgres "Free 5h" tanpa penjelasan | 29 | https://www.koyeb.com/pricing | 2026-12-10 |
+
+## Fungsi, vektor, antrean, pencarian, dan pengganti Redis (riset 2026-12-10)
+Nilai `belum-dirinci` berarti halaman resmi yang dibuka tidak menyatakannya; itu bukan jawaban "tidak". Sebagian halaman disajikan dari salinan tersimpan alat fetch tertanggal 2026-12-09 atau 2026-12-10.
+
+| ID | Fakta | Nilai | Sumber | Diakses |
+|---|---|---|---|---|
+| val-sunset | Val Town menyatakan layanan berhenti pada 10 Januari 2027; jangan dipakai untuk app baru | 2027-01-10 | https://www.val.town/pricing | 2026-12-10 |
+| val-free-runs-day | Val Town Free: run per hari (hanya referensi; layanan berhenti) | 100000 | https://www.val.town/pricing | 2026-12-10 |
+| val-free-cron-min | Val Town Free: interval cron minimum (menit) | 15 | https://www.val.town/pricing | 2026-12-10 |
+| val-free-wall-s | Val Town Free: waktu jam dinding per run (detik) | 60 | https://www.val.town/pricing | 2026-12-10 |
+| val-signup | Val Town: halaman harga tidak menyebut syarat kartu atau HP | kartu=belum-dirinci;hp=belum-dirinci | https://www.val.town/pricing | 2026-12-10 |
+| sb-fn-invoc-month | Supabase Edge Functions Free: invokasi per bulan | 500000 | https://supabase.com/docs/guides/functions/pricing | 2026-12-10 |
+| sb-fn-count | Supabase Edge Functions Free: jumlah fungsi per proyek | 100 | https://supabase.com/docs/guides/functions/limits | 2026-12-10 |
+| sb-fn-cpu-s | Supabase Edge Functions: waktu CPU per permintaan (detik) | 2 | https://supabase.com/docs/guides/functions/limits | 2026-12-10 |
+| sb-fn-wall-s | Supabase Edge Functions Free: waktu jam dinding per permintaan (detik) | 150 | https://supabase.com/docs/guides/functions/limits | 2026-12-10 |
+| sb-fn-mem-mb | Supabase Edge Functions: memori (MB) | 256 | https://supabase.com/docs/guides/functions/limits | 2026-12-10 |
+| sb-embed-model | Supabase Edge Functions: model embedding bawaan adalah gte-small (hanya bahasa Inggris); halaman tidak menyebut bge-small | gte-small | https://supabase.com/docs/guides/functions/ai-models | 2026-12-10 |
+| sb-embed-tokens | Supabase gte-small: masukan dipotong pada token | 512 | https://supabase.com/docs/guides/functions/ai-models | 2026-12-10 |
+| sb-embed-bge | Embedding bge-small di Supabase Edge Functions tidak ditemukan di dokumentasi resmi; belum terverifikasi | belum-dirinci | https://supabase.com/docs/guides/functions/ai-models | 2026-12-10 |
+| sb-storage-file-mb | Supabase Storage Free: batas global ukuran satu berkas (MB) | 50 | https://supabase.com/docs/guides/storage/uploads/file-limits | 2026-12-10 |
+| sb-pgvector-plan | pgvector di Supabase: ketersediaan per paket tidak dinyatakan di halaman ekstensi (diaktifkan dari Dashboard; IVFFlat dan HNSW disebut) | belum-dirinci | https://supabase.com/docs/guides/database/extensions/pgvector | 2026-12-10 |
+| sb-fts | Supabase: pencarian teks lengkap memakai fungsi bawaan Postgres; halaman tidak menyebut ekstensi atau paket khusus | bawaan-postgres | https://supabase.com/docs/guides/database/full-text-search | 2026-12-10 |
+| sb-pause-week | Supabase Free: proyek dijeda setelah satu minggu tanpa aktivitas (minggu) | 1 | https://supabase.com/pricing | 2026-12-10 |
+| up-vec-dim | Upstash Vector Free: dimensi maksimum | 1536 | https://upstash.com/pricing/vector | 2026-12-10 |
+| up-vec-queries-day | Upstash Vector Free: query atau pembaruan per hari | 10000 | https://upstash.com/pricing/vector | 2026-12-10 |
+| up-vec-namespaces | Upstash Vector Free: namespace | 100 | https://upstash.com/pricing/vector | 2026-12-10 |
+| up-vec-dbs | Upstash Vector Free: basis data | 1 | https://upstash.com/pricing/vector | 2026-12-10 |
+| up-vec-gb | Upstash Vector Free: ukuran total data dan metadata (GB) | 1 | https://upstash.com/pricing/vector | 2026-12-10 |
+| up-qstash-msg-day | QStash Free: pesan per hari (setiap percobaan ulang dihitung) | 1000 | https://upstash.com/pricing/qstash | 2026-12-10 |
+| up-qstash-bw-gb | QStash Free: bandwidth per bulan (GB) | 50 | https://upstash.com/pricing/qstash | 2026-12-10 |
+| up-qstash-msg-mb | QStash Free: ukuran pesan maksimum (MB) | 1 | https://upstash.com/pricing/qstash | 2026-12-10 |
+| up-qstash-schedules | QStash Free: jadwal aktif | 10 | https://upstash.com/pricing/qstash | 2026-12-10 |
+| up-wf-steps-day | Upstash Workflow Free: langkah per hari | 1000 | https://upstash.com/pricing/workflow | 2026-12-10 |
+| up-wf-steps-run | Upstash Workflow Free: langkah per satu run | 1000 | https://upstash.com/pricing/workflow | 2026-12-10 |
+| atlas-m0-dbs | Atlas M0: jumlah database | 100 | https://www.mongodb.com/docs/atlas/reference/free-shared-limitations/ | 2026-12-10 |
+| atlas-m0-collections | Atlas M0: jumlah koleksi | 500 | https://www.mongodb.com/docs/atlas/reference/free-shared-limitations/ | 2026-12-10 |
+| atlas-m0-pause-days | Atlas M0: dijeda setelah hari tanpa aktivitas | 30 | https://www.mongodb.com/docs/atlas/reference/free-shared-limitations/ | 2026-12-10 |
+| atlas-vs-m0 | Atlas Vector Search di M0: halaman ikhtisar tidak menyebut M0 atau jumlah indeks (batas dimensi 8192); cek halaman Compatibility and Limitations | belum-dirinci | https://www.mongodb.com/docs/atlas/atlas-vector-search/vector-search-overview/ | 2026-12-10 |
+| cf-ai-neurons-day | Workers AI Free: neuron per hari (reset 00:00 UTC; melewati batas gagal sampai reset, tidak bisa membeli tambahan di Free) | 10000 | https://developers.cloudflare.com/workers-ai/platform/pricing/ | 2026-12-10 |
+| cf-ai-bge-small | Workers AI menyediakan model embedding @cf/baai/bge-small-en-v1.5 (dimensi tidak dinyatakan di halaman harga) | tersedia | https://developers.cloudflare.com/workers-ai/platform/pricing/ | 2026-12-10 |
+| cf-vec-qdim-month | Vectorize Free: dimensi vektor yang di-query per bulan | 30000000 | https://developers.cloudflare.com/vectorize/platform/pricing/ | 2026-12-10 |
+| cf-vec-stored-dim | Vectorize Free: dimensi vektor tersimpan | 5000000 | https://developers.cloudflare.com/vectorize/platform/pricing/ | 2026-12-10 |
+| cf-vec-indexes | Vectorize Free: jumlah indeks | 100 | https://developers.cloudflare.com/vectorize/platform/pricing/ | 2026-12-10 |
+
+## Elemen antarmuka (riset 2026-12-10)
+Hanya yang dinyatakan halaman resmi yang dibuka. Lisensi yang tidak tertulis di halaman dokumentasi dicatat `belum-dirinci` dan harus diperiksa di repositori sebelum dipakai.
+
+| ID | Fakta | Nilai | Sumber | Diakses |
+|---|---|---|---|---|
+| el-tw-play | Tailwind Play CDN dirancang hanya untuk pengembangan dan tidak untuk produksi | tidak-untuk-produksi | https://tailwindcss.com/docs/installation/play-cdn | 2026-12-10 |
+| el-tw-install | Tailwind untuk produksi lewat Vite, PostCSS, atau Tailwind CLI: memindai kelas dan menulis satu berkas CSS statis | build-diperlukan | https://tailwindcss.com/docs/installation/play-cdn | 2026-12-10 |
+| el-tw-license | Halaman instalasi Tailwind tidak menyatakan lisensi | belum-dirinci | https://tailwindcss.com/docs/installation/play-cdn | 2026-12-10 |
+| el-shadcn-kind | shadcn/ui menyebut dirinya bukan pustaka komponen: kode komponen diterima lewat CLI dan dimiliki sendiri | kode-sendiri | https://ui.shadcn.com/docs | 2026-12-10 |
+| el-shadcn-req | Prasyarat shadcn/ui (React, Tailwind) tidak dinyatakan jelas di halaman dokumentasi awal | belum-dirinci | https://ui.shadcn.com/docs | 2026-12-10 |
+| el-bs-version | Bootstrap: versi terkini pada halaman pengantar | 5.3.9 | https://getbootstrap.com/docs/5.3/getting-started/introduction/ | 2026-12-10 |
+| el-bs-license | Bootstrap: lisensi kode (dokumentasi CC BY 3.0) | MIT | https://getbootstrap.com/docs/5.3/getting-started/introduction/ | 2026-12-10 |
+| el-bs-delivery | Bootstrap: CSS dan bundel JS (termasuk Popper) tersedia lewat CDN jsDelivr tanpa langkah build | cdn-tanpa-build | https://getbootstrap.com/docs/5.3/getting-started/introduction/ | 2026-12-10 |
+| el-pico-version | Pico CSS: versi pada halaman dokumentasi | 2.1.1 | https://picocss.com/docs | 2026-12-10 |
+| el-pico-license | Pico CSS: lisensi kode (dokumentasi CC BY-SA 4.0) | MIT | https://picocss.com/docs | 2026-12-10 |
+| el-pico-maintained | Situs Pico CSS menyatakan Pico CSS tidak lagi dipelihara | tidak-dipelihara | https://picocss.com/docs | 2026-12-10 |
+| el-pico-delivery | Pico CSS: CDN jsDelivr, npm, atau berkas manual; tanpa dependensi; ada versi tanpa kelas | cdn-tanpa-build | https://picocss.com/docs | 2026-12-10 |
+| el-daisy-req | daisyUI: butuh Node.js dan Tailwind CSS, dipasang lewat npm dan plugin CSS | tailwind-npm | https://daisyui.com/docs/install/ | 2026-12-10 |
+| el-daisy-license | Halaman instalasi daisyUI tidak menyatakan lisensi | belum-dirinci | https://daisyui.com/docs/install/ | 2026-12-10 |
+| el-lucide-count | Lucide: jumlah ikon SVG yang disebut halaman panduan (lebih dari) | 2000 | https://lucide.dev/guide/ | 2026-12-10 |
+| el-lucide-license | Lucide: lisensi | ISC | https://lucide.dev/guide/ | 2026-12-10 |
+| el-htmx-size-kb | htmx: ukuran min.gz menurut halaman dokumentasi (KB) | 14 | https://htmx.org/docs/ | 2026-12-10 |
+| el-htmx-delivery | htmx: satu tag script dari CDN atau berkas lokal; tidak butuh sistem build; tanpa dependensi | cdn-tanpa-build | https://htmx.org/docs/ | 2026-12-10 |
+| el-alpine-delivery | Alpine.js: dipasang lewat satu tag script defer dari jsDelivr | cdn-tanpa-build | https://alpinejs.dev/start-here | 2026-12-10 |
+| el-alpine-license | Halaman awal Alpine.js tidak menyatakan lisensi | belum-dirinci | https://alpinejs.dev/start-here | 2026-12-10 |
+| el-chartjs-delivery | Chart.js: dipasang dari npm atau CDN dengan satu tag script | cdn-tanpa-build | https://www.chartjs.org/docs/latest/getting-started/ | 2026-12-10 |
+| el-chartjs-license | Halaman awal Chart.js tidak menyatakan lisensi | belum-dirinci | https://www.chartjs.org/docs/latest/getting-started/ | 2026-12-10 |
+| el-fontsource-self | Fontsource: font sumber terbuka dipasang sebagai paket npm dan disajikan dari server sendiri | self-host-npm | https://fontsource.org/docs/getting-started/introduction | 2026-12-10 |
+| el-fontsource-privacy | Fontsource menyatakan self-host menghindari permintaan CDN pihak ketiga dan pelacakan penggunaan font oleh Google | self-host-alternatif | https://fontsource.org/docs/getting-started/introduction | 2026-12-10 |

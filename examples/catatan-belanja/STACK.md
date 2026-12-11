@@ -17,6 +17,20 @@ diperiksa: 2026-12-08
 | cf-workers-paid | Workers Paid: minimum USD per bulan; pindah paket adalah tindakan eksplisit | 5 | https://developers.cloudflare.com/workers/platform/pricing/ | 2026-12-07 |
 | cf-workers-overage | Perilaku saat batas Free terlewati untuk Workers tidak dirinci di halaman harga | belum-dirinci | https://developers.cloudflare.com/workers/platform/pricing/ | 2026-12-07 |
 
+## Kebutuhan
+| Lapisan | Perlu | Dasar |
+|---|---|---|
+| frontend | ya | lingkup:L1 |
+| runtime | ya | operator: runtime Cloudflare Workers ditetapkan operator |
+| data | ya | operator: data Cloudflare D1 ditetapkan operator |
+| cache | tidak | beban kecil sehingga tidak perlu lapisan cache |
+| storage | tidak | tidak ada berkas unggahan pengguna |
+| auth | tidak | lingkup:L3 |
+| queue | tidak | tidak ada pekerjaan latar belakang |
+| realtime | tidak | lingkup:L4 |
+| ci-cd | ya | operator: deploy lewat Wrangler ditetapkan operator |
+| observabilitas | tidak | dasbor penyedia cukup untuk enam pengguna |
+
 ## Komponen
 | Lapisan | Komponen | Peran | Paket | Fakta | Kendali biaya | USD/bln |
 |---|---|---|---|---|---|---|

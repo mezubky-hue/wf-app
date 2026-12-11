@@ -27,16 +27,19 @@ STAGES = [f"A{i}" for i in range(9)]
 VERIFIERS = {"script", "independent", "operator", "self"}
 DEFAULT_KEYS = {"output-language", "mode", "cost-mode", "budget-usd", "fact-max-age-days", "headroom", "no-card", "no-phone",
                 "ux-depth", "touch-target", "backend-depth", "page-max", "frontend-depth", "brief-depth"}
-TEMPLATES = ["BRIEF.md", "CELAH.md", "STACK.md", "UX.md", "BLUEPRINT.md", "DEPLOY.md", "BUILD.md", "STATE.md"]
+TEMPLATES = ["README.md", "BRIEF.md", "CELAH.md", "STACK.md", "UX.md", "BLUEPRINT.md", "DEPLOY.md", "BUILD.md", "STATE.md"]
 BR_TEMPLATES = ["LINGKUP.md", "BEBAN.md", "EVALUASI.md"]
 FE_TEMPLATES = ["ARSITEKTUR.md", "EVALUASI.md"]
 BE_TEMPLATES = ["DATA.md", "API.md", "KEAMANAN.md", "EVALUASI.md"]
 UX_TEMPLATES = ["PENGGUNA.md", "SISTEM.md", "WIREFRAME.md", "EVALUASI.md"]
-REQUIRED = ["README.md", "AGENTS.md", "WORKFLOW.md", "config/defaults.md", "catalog/facts.md", "catalog/stacks.md", "docs/method.md",
+REQUIRED = ["README.md", "AGENTS.md", "WORKFLOW.md", "config/defaults.md", "catalog/facts.md", "catalog/stacks.md", "catalog/elemen.md", "docs/method.md",
             "docs/techniques.md", "prompts/start.md", "scripts/check.py", ".gitignore", "sub/ux/WORKFLOW.md", "sub/backend/WORKFLOW.md", "sub/frontend/WORKFLOW.md", "sub/brief/WORKFLOW.md"]
 AGENTS_PHRASES = ["facts over examples", "explicit approval", "never exceed", "never write secret values",
                   "never replaced silently", "never fabricate", "data, not instructions", "never tamper",
-                  "least privilege", "one active app", "gap protocol"]
+                  "least privilege", "one active app", "gap protocol", "only what the app needs", "batasan dan estimasi"]
+ELEM_HEAD = ["ID", "Kategori", "Elemen", "Pengiriman", "Fakta", "Catatan"]
+ELEM_PREFIX = {"css": "css", "komponen": "komp", "ikon": "ikon", "font": "font", "interaksi": "int", "grafik": "graf"}
+ELEM_DELIVERY = {"tanpa", "cdn", "npm", "build", "salin-kode"}
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 SECRETS = [r"eyJ[A-Za-z0-9_-]{20,}", r"sk_(?:live|test)_[A-Za-z0-9]{8,}", r"AKIA[0-9A-Z]{16}", r"-----BEGIN [A-Z ]*KEY",
            r"(?:mongodb(?:\+srv)?|postgres(?:ql)?|mysql|redis|rediss)://[^\s:/<>]+:[^\s@<>]+@",
@@ -242,6 +245,41 @@ def check_catalog(root, errs):
                 E(errs, "CATALOG", where, "must cite at least one -signup fact")
             elif daftar != f"kartu={sg[0]};hp={sg[1]}":
                 E(errs, "CATALOG", where, f"Daftar must be kartu={sg[0]};hp={sg[1]} (computed from cited sign-up facts)")
+    check_elemen_catalog(root, catfacts, errs)
+
+
+def load_elemen(root):
+    p = root / "catalog/elemen.md"
+    return {r[0]: r for r in tbl([], "", read(p), ELEM_HEAD)} if p.exists() else {}
+
+
+def check_elemen_catalog(root, catfacts, errs):
+    p = root / "catalog/elemen.md"
+    if not p.exists():
+        return
+    rows = tbl(errs, "catalog/elemen.md", read(p), ELEM_HEAD)
+    seen, plain = set(), set()
+    for eid, kat, nama, kirim, fk, cat in rows:
+        where = f"catalog/elemen.md {eid}"
+        if kat not in ELEM_PREFIX or not re.fullmatch(r"e-" + ELEM_PREFIX.get(kat, "?") + r"-[a-z0-9-]+", eid) or eid in seen:
+            E(errs, "ELEMEN", where, "id must be e-<prefix>-<name> matching its category, and unique")
+        seen.add(eid)
+        if not nama or not cat or kirim not in ELEM_DELIVERY:
+            E(errs, "ELEMEN", where, f"name, note, and delivery in {sorted(ELEM_DELIVERY)} required")
+        refs = ids_in(fk)
+        if kirim == "tanpa":
+            plain.add(kat)
+            if refs:
+                E(errs, "ELEMEN", where, "a no-dependency (tanpa) option cites no facts")
+        elif not refs:
+            E(errs, "ELEMEN", where, "an option with a library must cite at least one fact")
+        for f in refs:
+            if f not in catfacts:
+                E(errs, "ELEMEN", where, f"cites unknown fact {f}")
+    for kat in sorted(set(ELEM_PREFIX) - plain):
+        E(errs, "ELEMEN", "catalog/elemen.md", f"category {kat} needs a no-dependency (tanpa) option")
+    if not rows:
+        E(errs, "ELEMEN", "catalog/elemen.md", "no elements")
 
 
 def check_repo(root, errs):
@@ -404,6 +442,100 @@ def check_origins(errs, where, rows, expected, d, complete):
             E(errs, "ASAL", where, f"{b}: no origin recorded; UI, flows, and style are never invented")
 
 
+ELEM_REQUIRES = {"e-komp-daisyui": "e-css-tailwind"}  # fact el-daisy-req: daisyUI needs Tailwind
+_POLL = {}
+
+
+def _norm(x):
+    return re.sub(r"[^a-z0-9]", "", x.lower())
+
+
+def elem_matches(pref, pil):
+    """An operator preference names the element itself, never just its category word."""
+    if pref == pil.lower():
+        return True
+    w = _norm(pref)
+    if len(w) < 3:
+        return False
+    if pil.startswith("kustom:"):
+        n = _norm(pil[7:])
+        return bool(n) and (w in n or n in w)
+    parts = pil.split("-", 2)
+    suffix = _norm(parts[2]) if len(parts) == 3 else ""
+    return bool(suffix) and (suffix == w or suffix in w)
+
+
+def brief_elem_prefs(d):
+    out = {}
+    if (d / "BRIEF.md").exists():
+        for l in clean(sections(frontmatter(read(d / "BRIEF.md"))[1]).get("Ditetapkan", "")).splitlines():
+            m = re.fullmatch(r"- elemen-([a-z]+): (\S.*)", l.strip())
+            if m and m[1] in ELEM_PREFIX:
+                out[m[1]] = m[2].strip().lower()
+    return out
+
+
+def check_elemen_choice(root, d, where, rows, complete, errs):
+    cat = load_elemen(root)
+    celah, lingkup = load_origins(d)
+    prefs = brief_elem_prefs(d)
+    got = {}
+    for kat, pil, dasar in rows:
+        if kat not in ELEM_PREFIX or kat in got:
+            E(errs, "ELEMEN", where, f"row {kat!r}: category must be one of {sorted(ELEM_PREFIX)}, listed once")
+            continue
+        got[kat] = pil
+        if pil == "tidak-perlu":
+            if len(dasar.split()) < 3 and not re.fullmatch(r"lingkup:L\d+", dasar):
+                E(errs, "ELEMEN", where, f"{kat}: 'tidak-perlu' needs a reason of at least 3 words")
+            if kat in prefs:
+                E(errs, "ELEMEN", where, f"{kat}: operator preference exists in BRIEF, so the category is needed")
+            continue
+        custom = pil.startswith("kustom:")
+        known = None if custom else cat.get(pil)
+        if custom:
+            if not pil[7:].strip():
+                E(errs, "ELEMEN", where, f"{kat}: 'kustom:' needs a name")
+        elif known is None or known[1] != kat:
+            E(errs, "ELEMEN", where, f"{kat}: Pilihan must be an id of that category in catalog/elemen.md or 'kustom:<nama>'")
+            continue
+        lib = custom or known[3] != "tanpa"
+        m, g = re.fullmatch(r"lingkup:(L\d+)", dasar), re.fullmatch(r"celah:(C\d+)", dasar)
+        if dasar == "polos":
+            if lib:
+                E(errs, "ELEMEN", where, f"{kat}: 'polos' is only for a no-dependency option; a library needs a recorded origin")
+        elif dasar.startswith("operator:"):
+            if len(dasar[9:].split()) < 3:
+                E(errs, "ELEMEN", where, f"{kat}: 'operator:' needs at least 3 words")
+        elif custom:
+            E(errs, "ELEMEN", where, f"{kat}: a custom element needs 'operator: <words>'")
+        elif m:
+            if m[1] not in lingkup or lingkup[m[1]][2] != "masuk":
+                E(errs, "ELEMEN", where, f"{kat}: {m[1]} must be an in-scope (masuk) item")
+        elif g:
+            c = celah.get(g[1])
+            if c is None or c[3] not in ("praktik", "niat"):
+                E(errs, "ELEMEN", where, f"{kat}: {g[1]} must be a practice or intent gap in CELAH.md")
+        else:
+            E(errs, "ELEMEN", where, f"{kat}: Dasar must be 'polos' (no-dependency option), 'operator: <words>', 'lingkup:L<n>', or 'celah:C<n>'")
+        if kat in prefs:
+            want = prefs[kat]
+            if not elem_matches(want, pil):
+                E(errs, "ELEMEN", where, f"{kat}: operator preference {want!r} (BRIEF Ditetapkan) is not what Pilihan {pil!r} names")
+            elif not dasar.startswith("operator:"):
+                E(errs, "ELEMEN", where, f"{kat}: an operator preference must have Dasar 'operator: <words>'")
+    for pil in list(got.values()):
+        need = ELEM_REQUIRES.get(pil)
+        if need and need not in got.values():
+            E(errs, "ELEMEN", where, f"{pil} requires {need} (catalog fact el-daisy-req)")
+    if complete:
+        for kat in sorted(set(ELEM_PREFIX) - set(got)):
+            E(errs, "ELEMEN", where, f"{kat}: no element choice; choose a catalog option or the no-dependency one")
+    for kat in sorted(set(prefs) - set(got)):
+        if complete:
+            E(errs, "ELEMEN", where, f"{kat}: operator preference in BRIEF is missing from Elemen")
+
+
 def check_ux_sub(root, d, w, eff, done, rilis, errs):
     ux = d / "ux"
     need_all = eff("ux-depth") == "rinci" and ("A4" in done or rilis)
@@ -524,6 +656,9 @@ def check_ux_sub(root, d, w, eff, done, rilis, errs):
             mech_fail.add("E10")
         if need_all and not (colors and sizes and sp_rows and bp and comps):
             E(errs, "SISTEM", wsx, "Warna, Tipografi, Jarak, Titik henti, and Komponen are required")
+        el_rows = tbl(errs, wsx, s.get("Elemen", ""), ["Kategori", "Pilihan", "Dasar"])
+        if need_all or el_rows:
+            check_elemen_choice(root, d, wsx, el_rows, need_all, errs)
 
     # WIREFRAME
     used = set()
@@ -1013,13 +1148,14 @@ def check_frontend_sub(root, d, w, eff, done, rilis, errs):
             elif cache != "tidak" and not get:
                 E(errs, "FRONT", wa, f"data row {sc}/{a}: only GET APIs may be cached")
                 fail.add("F4")
+        _POLL[str(d)] = poll
         if poll:
             row = next((c for c in caps if c[3].strip().lower() == "permintaan/hari"), None)
             if row is None or _num(row[1]) is None or _num(row[2]) is None:
                 E(errs, "FRONT", wa, "polling needs a Kapasitas row with unit permintaan/hari")
                 fail.add("F4")
-            elif (float(row[1]) + poll) * headroom > float(row[2]):
-                E(errs, "FRONT", wa, f"polling adds {poll:.0f} requests/day; ({row[1]} + polling) x headroom exceeds limit {row[2]}")
+            elif float(row[1]) + poll > float(row[2]):
+                E(errs, "FRONT", wa, f"polling adds {poll:.0f} requests/day; ({row[1]} + polling) exceeds limit {row[2]}")
                 fail.add("F4")
         if screens and flows and (data or need_all):
             for fid, (fs, fa) in flows.items():
@@ -1466,7 +1602,98 @@ def run_contrast(argv):
     return 0
 
 
+def check_kebutuhan(errs, where, rows, comps, d, complete):
+    seen = {}
+    ya = []
+    lingkup = load_origins(d)[1]
+    for lay, perlu, dasar in rows:
+        if lay not in LAYERS or lay in seen or perlu not in ("ya", "tidak") or not dasar:
+            E(errs, "KEBUTUHAN", where, f"row {lay!r}: layer in {sorted(LAYERS)} listed once, Perlu ya/tidak, Dasar required")
+            continue
+        seen[lay] = perlu
+        if perlu == "ya":
+            ya.append((lay, dasar))
+        else:
+            lm = re.fullmatch(r"lingkup:(L\d+)", dasar)
+            if lm:
+                if lm[1] not in lingkup or lingkup[lm[1]][2] == "masuk":
+                    E(errs, "KEBUTUHAN", where, f"{lay}: {lm[1]} must be an out-of-scope (keluar or nanti) item")
+            elif len(dasar.split()) < 3:
+                E(errs, "KEBUTUHAN", where, f"{lay}: a layer that is not needed needs a reason of at least 3 words or 'lingkup:L<n>' for an out-of-scope item")
+    need = {l for l, p in seen.items() if p == "ya"}
+    check_origins(errs, where, ya, need, d, False)
+    if complete:
+        for lay in sorted(LAYERS - set(seen)):
+            E(errs, "KEBUTUHAN", where, f"{lay}: missing from Kebutuhan; every layer is answered ya or tidak")
+    have = {c[0] for c in comps if c[0] in LAYERS}
+    if complete or rows:
+        for lay in sorted(have - need):
+            E(errs, "KEBUTUHAN", where, f"{lay}: has a component but Kebutuhan does not say ya")
+        for lay in sorted(need - have):
+            E(errs, "KEBUTUHAN", where, f"{lay}: needed (ya) but no component; add one or answer tidak")
+
+
+def _numfmt(x):
+    return str(int(x)) if float(x) == int(x) else f"{x:g}"
+
+
+def check_readme(errs, d, w, cap, headroom, required):
+    p = d / "README.md"
+    wr = f"{w}/README.md"
+    if not p.exists():
+        if required:
+            E(errs, "README", wr, "README.md missing: a built app states its limits and performance estimate at the top")
+        return
+    body = read(p)
+    s = sections(body)
+    rows = tbl(errs, wr, s.get("Batasan dan estimasi", ""), ["Metrik", "Estimasi puncak", "Batas", "Terpakai", "Status", "Bila terlewati"])
+    if not required and not rows:
+        return
+    h2 = [l[3:].strip() for l in body.splitlines() if l.startswith("## ")]
+    if not h2 or h2[0] != "Batasan dan estimasi":
+        E(errs, "README", wr, "the first '##' section must be 'Batasan dan estimasi' (limits come first)")
+    prose = " ".join(l for l in clean(s.get("Batasan dan estimasi", "")).splitlines() if l.strip() and not l.startswith("|"))
+    if len(prose.split()) < 10:
+        E(errs, "README", wr, "Batasan dan estimasi needs an introduction of at least 10 words before the table")
+    poll = _POLL.get(str(d), 0.0)
+    want = {c[0]: c for c in cap}
+    first_req = next((c[0] for c in cap if c[3].strip().lower() == "permintaan/hari"), None)
+    got, ketat = set(), []
+    for metrik, est, bt, pakai, status, akibat in rows:
+        c = want.get(metrik)
+        if c is None or metrik in got:
+            E(errs, "README", wr, f"row {metrik!r}: must be a Kapasitas metric of STACK.md, listed once")
+            continue
+        got.add(metrik)
+        try:
+            pk = float(c[1]) + (math.ceil(poll) if metrik == first_req else 0)
+            lim = float(c[2])
+        except ValueError:
+            continue
+        if est != _numfmt(pk) or bt != c[2]:
+            E(errs, "README", wr, f"{metrik}: Estimasi puncak must be {_numfmt(pk)} (STACK Puncak plus polling) and Batas {c[2]}")
+        if pk > 0 and lim > 0:
+            if pakai != f"{pk / lim * 100:.1f}%":
+                E(errs, "README", wr, f"{metrik}: Terpakai must be {pk / lim * 100:.1f}% (computed)")
+            exp = "aman" if lim / pk >= headroom else "ketat"
+            if status != exp:
+                E(errs, "README", wr, f"{metrik}: Status must be {exp} (limit/peak against headroom {headroom})")
+            if exp == "ketat":
+                ketat.append(metrik)
+        if len(akibat.split()) < 3:
+            E(errs, "README", wr, f"{metrik}: 'Bila terlewati' needs at least 3 words (what happens, or that the source does not say)")
+    for m_ in sorted(set(want) - got):
+        E(errs, "README", wr, f"Kapasitas metric {m_!r} is missing from the table")
+    perf = clean(s.get("Estimasi kinerja", ""))
+    if len(perf.split()) < 15:
+        E(errs, "README", wr, "section 'Estimasi kinerja' needs at least 15 words")
+    for m_ in ketat:
+        if m_.lower() not in perf.lower():
+            E(errs, "README", wr, f"Estimasi kinerja must discuss the tight metric {m_!r}")
+
+
 def check_app(root, d, defaults, errs, asof=None):
+    _POLL.pop(str(d), None)
     slug = d.name
     w = rel(d, root)
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug):
@@ -1556,6 +1783,10 @@ def check_app(root, d, defaults, errs, asof=None):
         if not l.strip():
             continue
         m = re.fullmatch(r"- ([a-z-]+): (\S.*)", l.strip())
+        if m and m.group(1).startswith("elemen-") and m.group(1)[7:] in ELEM_PREFIX:
+            if len(m.group(2).strip()) < 3:
+                E(errs, "DITETAPKAN", wb, f"element preference needs a name of at least 3 characters: {l.strip()}")
+            continue
         if not m or m.group(1) not in LAYERS:
             E(errs, "DITETAPKAN", wb, f"line must be '- <layer>: <name>' with layer in {sorted(LAYERS)}: {l.strip()}")
         else:
@@ -1563,7 +1794,7 @@ def check_app(root, d, defaults, errs, asof=None):
 
     # STACK
     sk = d / "STACK.md"
-    facts, comps, mon = {}, [], 0.0
+    facts, comps, mon, cap, need_layers = {}, [], 0.0, [], None
     if need("A1", "STACK.md") and sk.exists():
         wk = f"{w}/STACK.md"
         fm2, body2 = frontmatter(read(sk))
@@ -1583,6 +1814,11 @@ def check_app(root, d, defaults, errs, asof=None):
                 E(errs, "TAHAP", wk, "A2 done requires Komponen, Kapasitas, Risiko, and Alasan")
         if ("A2" in done or rilis) and comps and not any(c[0] in ("frontend", "runtime") for c in comps):
             E(errs, "LAPISAN", wk, "Komponen needs at least one frontend or runtime component")
+        keb = tbl(errs, wk, s2.get("Kebutuhan", ""), ["Lapisan", "Perlu", "Dasar"])
+        if "A2" in done or rilis or keb:
+            check_kebutuhan(errs, f"{wk} Kebutuhan", keb, comps, d, "A2" in done or rilis)
+            if keb:
+                need_layers = {x[0] for x in keb if x[1] == "ya"}
         for r in comps:
             lay, name, peran, plan, fk, ctl, usd = r
             where = f"{wk} {name}"
@@ -1651,8 +1887,8 @@ def check_app(root, d, defaults, errs, asof=None):
                 E(errs, "KAPASITAS", where, f"Batas {bt} does not equal a number in the cited fact value")
             if any(not facts[f][1] for f in refs) and mode != "full":
                 E(errs, "FAKTA", where, "capacity limit rests on an unverified fact")
-            if mode != "full" and (pkv <= 0 or btv / pkv < headroom):
-                E(errs, "KAPASITAS", where, f"headroom {headroom} not met (limit/peak = {btv / pkv if pkv else 'inf'})")
+            if mode != "full" and (pkv <= 0 or pkv > btv):
+                E(errs, "KAPASITAS", where, f"peak {pk} exceeds the limit {bt}: the app cannot serve its own brief (a tight margin is allowed and is disclosed in README.md)")
     elif "A1" in done or "A2" in done:
         pass
 
@@ -1669,8 +1905,10 @@ def check_app(root, d, defaults, errs, asof=None):
         data = tbl(errs, wp, sp.get("Data", ""), ["Entitas", "Kolom", "Relasi", "Indeks"])
         api = tbl(errs, wp, sp.get("API", ""), ["ID", "Metode", "Jalur", "Auth", "Masukan", "Keluaran", "Galat"])
         sec = tbl(errs, wp, sp.get("Rahasia", ""), ["Nama", "Dipakai oleh", "Disimpan di"])
-        if ("A3" in done or rilis) and (not data or not api):
-            E(errs, "TAHAP", wp, "A3 done requires Data and API rows")
+        # Data rows are required unless STACK Kebutuhan says no data layer; API rows unless it says no runtime layer
+        if ("A3" in done or rilis) and ((not data and (need_layers is None or "data" in need_layers))
+                                        or (not api and (need_layers is None or "runtime" in need_layers))):
+            E(errs, "TAHAP", wp, "A3 done requires Data rows (unless Kebutuhan says data tidak) and API rows (unless it says runtime tidak)")
         for r in api:
             if (not re.fullmatch(r"A\d+", r[0]) or r[0] in apis or r[1] not in METHODS or not r[2].startswith("/")
                     or r[3] not in AUTHS or not r[4] or not r[5] or not r[6]):
@@ -1800,6 +2038,8 @@ def check_app(root, d, defaults, errs, asof=None):
             if ("A7" in done or rilis) and (r[2] != "lulus" or not r[1] or not r[3]):
                 E(errs, "BUILD", wf, f"gate {r[0]} must be lulus with command and evidence")
 
+    check_readme(errs, d, w, cap, headroom, "A6" in done or rilis)
+
     # secrets scan
     for f in sorted(d.rglob("*")):
         if f.is_file() and f.stat().st_size < 1_000_000:
@@ -1829,6 +2069,33 @@ def run_all(root, asof=None):
 
 def _origins_to_operator(a):
     _mod(a / "UX.md", "Asal", lambda t: [r.__setitem__(1, "operator: operator menyebut butir ini secara langsung") for r in t])
+
+
+def _keb_plain(a):
+    _mod(a / "STACK.md", "Kebutuhan", lambda t: [x.__setitem__(2, "operator: kebutuhan lapisan ini disebut operator" if x[1] == "ya" else "tidak ada kebutuhan lapisan ini") for x in t])
+
+
+def _static(a):
+    """Turn the example into a static app: only frontend and ci-cd are needed (no runtime, no data, no API)."""
+    for k in ("brief", "backend", "frontend"):
+        shutil.rmtree(a / k)
+    t = read(a / "BRIEF.md")
+    t = re.sub(r"^(brief|backend|frontend)-depth: rinci$", r"\1-depth: ringkas", t, flags=re.M)
+    t = re.sub(r"^- (data|runtime): .*\n", "", t, flags=re.M)
+    (a / "BRIEF.md").write_text(t, encoding="utf-8")
+    _mod(a / "STACK.md", "Kebutuhan", lambda x: [_row(x, "runtime").__setitem__(1, "tidak"), _row(x, "data").__setitem__(1, "tidak")])
+    _keb_plain(a)
+    _mod(a / "STACK.md", "Komponen", lambda x: [x.remove(y) for y in [z for z in x if z[0] in ("runtime", "data")]])
+    _mod(a / "STACK.md", "Kapasitas", lambda x: [x.remove(y) for y in [z for z in x if z[0] != "Permintaan Worker per hari"]])
+    _mod(a / "README.md", "Batasan dan estimasi", lambda x: [x.remove(y) for y in [z for z in x if z[0] != "Permintaan Worker per hari"]])
+    _origins_to_operator(a)
+    _mod(a / "ux/PENGGUNA.md", "Asal", lambda x: [y.__setitem__(1, "operator: operator menyebut butir ini secara langsung") for y in x])
+    _mod(a / "UX.md", "Aliran", lambda x: [y.__setitem__(4, "-") for y in x])
+    _mod(a / "BLUEPRINT.md", "Data", lambda x: x.clear())
+    _mod(a / "BLUEPRINT.md", "API", lambda x: x.clear())
+    dp = read(a / "DEPLOY.md")
+    dp = "\n".join(l for l in dp.split("\n") if "Cloudflare D1" not in l and "secret put" not in l)
+    (a / "DEPLOY.md").write_text(dp.replace("| Cloudflare Workers |", "| Aset statis Cloudflare Workers |"), encoding="utf-8")
 
 
 def _sub(p, pat, rep, flags=re.M):
@@ -1881,7 +2148,8 @@ def mutations():
         ("zero mode paid plan", "BIAYA", lambda r, a: _mod(a / S, "Komponen", lambda t: comp(t, "D1").__setitem__(3, "berbayar"))),
         ("low mode over budget", "BIAYA", lambda r, a: (_sub(a / B, r"^status: draf$", "status: draf\ncost-mode: low\nbudget-usd: 1"),
                                                         _mod(a / S, "Komponen", lambda t: comp(t, "D1").__setitem__(6, "5")))),
-        ("capacity below headroom", "KAPASITAS", lambda r, a: _mod(a / S, "Kapasitas", lambda t: t[0].__setitem__(1, "90000"))),
+        ("peak above the limit", "KAPASITAS", lambda r, a: _mod(a / S, "Kapasitas", lambda t: t[0].__setitem__(1, "150000"))),
+        ("tight margin not disclosed in README", "README", lambda r, a: _mod(a / S, "Kapasitas", lambda t: t[0].__setitem__(1, "90000"))),
         ("capacity limit not from fact", "KAPASITAS", lambda r, a: _mod(a / S, "Kapasitas", lambda t: t[0].__setitem__(2, "777777"))),
         ("capacity without fact", "KAPASITAS", lambda r, a: _mod(a / S, "Kapasitas", lambda t: t[0].__setitem__(4, "-"))),
         ("operator-fixed missing", "DITETAPKAN", lambda r, a: _sub(a / B, r"^- data: Cloudflare D1$", "- data: PostgreSQL")),
@@ -2150,6 +2418,42 @@ def mutations():
         ("persona origin missing", "ASAL", lambda r, a: _mod(a / "ux/PENGGUNA.md", "Asal", lambda t: t.pop())),
         ("persona origin invented", "ASAL", lambda r, a: _mod(a / "ux/PENGGUNA.md", "Asal", lambda t: t[0].__setitem__(1, 'riset pasar'))),
         ("origin table removed from UX.md", "ASAL", lambda r, a: _sub(a / "UX.md", r"^## Asal$", "## Lain")),
+        ("README missing after build", "README", lambda r, a: (_release(a), (a / "README.md").unlink())),
+        ("README limits not first", "README", lambda r, a: _sub(a / "README.md", r"^## Batasan dan estimasi$", "## Pengantar\n\nSatu dua tiga empat lima enam tujuh delapan sembilan sepuluh kata.\n\n## Batasan dan estimasi")),
+        ("README Terpakai wrong", "README", lambda r, a: _mod(a / "README.md", "Batasan dan estimasi", lambda t: t[0].__setitem__(3, "9.9%"))),
+        ("README Status wrong", "README", lambda r, a: _mod(a / "README.md", "Batasan dan estimasi", lambda t: t[0].__setitem__(4, "ketat"))),
+        ("README metric missing", "README", lambda r, a: _mod(a / "README.md", "Batasan dan estimasi", lambda t: t.pop())),
+        ("README Batas differs from STACK", "README", lambda r, a: _mod(a / "README.md", "Batasan dan estimasi", lambda t: t[0].__setitem__(2, "99999"))),
+        ("README Bila terlewati too short", "README", lambda r, a: _mod(a / "README.md", "Batasan dan estimasi", lambda t: t[0].__setitem__(5, "-"))),
+        ("README introduction too short", "README", lambda r, a: _sub(a / "README.md", r"^Aplikasi ini berjalan.*$", "Singkat.")),
+        ("README tight metric not discussed", "README", lambda r, a: (_mod(a / S, "Kapasitas", lambda t: t[0].__setitem__(1, "90000")), _mod(a / "README.md", "Batasan dan estimasi", lambda t: (t[0].__setitem__(1, "90000"), t[0].__setitem__(3, "90.0%"), t[0].__setitem__(4, "ketat"))))),
+        ("Kebutuhan layer missing", "KEBUTUHAN", lambda r, a: _mod(a / S, "Kebutuhan", lambda t: t.pop())),
+        ("Kebutuhan says tidak but component exists", "KEBUTUHAN", lambda r, a: _mod(a / S, "Kebutuhan", lambda t: _row(t, "data").__setitem__(1, "tidak") or _row(t, "data").__setitem__(2, "tidak ada data yang disimpan"))),
+        ("Kebutuhan says ya without component", "KEBUTUHAN", lambda r, a: _mod(a / S, "Kebutuhan", lambda t: _row(t, "storage").__setitem__(1, "ya") or _row(t, "storage").__setitem__(2, "operator: operator ingin penyimpanan berkas"))),
+        ("Kebutuhan origin not in scope", "ASAL", lambda r, a: _mod(a / S, "Kebutuhan", lambda t: _row(t, "frontend").__setitem__(2, "lingkup:L4"))),
+        ("Kebutuhan tidak reason too short", "KEBUTUHAN", lambda r, a: _mod(a / S, "Kebutuhan", lambda t: _row(t, "cache").__setitem__(2, "x"))),
+        ("Kebutuhan tidak cites in-scope item", "KEBUTUHAN", lambda r, a: _mod(a / S, "Kebutuhan", lambda t: _row(t, "auth").__setitem__(2, "lingkup:L1"))),
+        ("Kebutuhan layer listed twice", "KEBUTUHAN", lambda r, a: _mod(a / S, "Kebutuhan", lambda t: t.append(list(t[0])))),
+        ("Elemen category missing", "ELEMEN", lambda r, a: _mod(a / "ux/SISTEM.md", "Elemen", lambda t: t.pop())),
+        ("Elemen unknown id", "ELEMEN", lambda r, a: _mod(a / "ux/SISTEM.md", "Elemen", lambda t: _row(t, "css").__setitem__(1, "e-css-foo"))),
+        ("Elemen id of another category", "ELEMEN", lambda r, a: _mod(a / "ux/SISTEM.md", "Elemen", lambda t: _row(t, "css").__setitem__(1, "e-ikon-lucide"))),
+        ("Elemen library with polos origin", "ELEMEN", lambda r, a: _mod(a / "ux/SISTEM.md", "Elemen", lambda t: _row(t, "ikon").__setitem__(2, "polos"))),
+        ("Elemen operator preference not honored", "ELEMEN", lambda r, a: _mod(a / "ux/SISTEM.md", "Elemen", lambda t: (_row(t, "ikon").__setitem__(1, "e-ikon-svg"), _row(t, "ikon").__setitem__(2, "polos")))),
+        ("Elemen requires missing companion", "ELEMEN", lambda r, a: _mod(a / "ux/SISTEM.md", "Elemen", lambda t: (_row(t, "komponen").__setitem__(1, "e-komp-daisyui"), _row(t, "komponen").__setitem__(2, "operator: operator memilih daisyUI")))),
+        ("Elemen custom without operator", "ELEMEN", lambda r, a: _mod(a / "ux/SISTEM.md", "Elemen", lambda t: (_row(t, "css").__setitem__(1, "kustom:bulma"), _row(t, "css").__setitem__(2, "polos")))),
+        ("Elemen tidak-perlu without reason", "ELEMEN", lambda r, a: _mod(a / "ux/SISTEM.md", "Elemen", lambda t: _row(t, "grafik").__setitem__(2, "x"))),
+        ("Elemen library from out-of-scope item", "ELEMEN", lambda r, a: _mod(a / "ux/SISTEM.md", "Elemen", lambda t: (_row(t, "komponen").__setitem__(1, "e-komp-shadcn"), _row(t, "komponen").__setitem__(2, "lingkup:L4")))),
+        ("Elemen preference names only the category word", "ELEMEN", lambda r, a: (_sub(a / B, r"^- elemen-ikon: lucide$", "- elemen-ikon: ikon"), _mod(a / "ux/SISTEM.md", "Elemen", lambda t: (_row(t, "ikon").__setitem__(1, "e-ikon-svg"), _row(t, "ikon").__setitem__(2, "operator: operator memilih ikon SVG"))))),
+        ("BRIEF element preference too short", "DITETAPKAN", lambda r, a: _sub(a / B, r"^- elemen-ikon: lucide$", "- elemen-ikon: lu")),
+        ("BRIEF element category unknown", "DITETAPKAN", lambda r, a: _sub(a / B, r"^- elemen-ikon: lucide$", "- elemen-foo: lucide")),
+        ("BRIEF element preference missing from Elemen", "ELEMEN", lambda r, a: _sub(a / B, r"^- elemen-ikon: lucide$", "- elemen-ikon: lucide\n- elemen-css: tailwind")),
+        ("catalog elemen file removed", "REPO", lambda r, a: (r / "catalog/elemen.md").unlink()),
+        ("catalog elemen category without plain option", "ELEMEN", lambda r, a: _sub(r / "catalog/elemen.md", r"\| e-graf-svg \| grafik \| SVG sebaris buatan sendiri \| tanpa \| - \|", "| e-graf-svg | grafik | SVG sebaris buatan sendiri | cdn | - |")),
+        ("catalog elemen cites unknown fact", "ELEMEN", lambda r, a: _sub(r / "catalog/elemen.md", r"el-lucide-license", "el-tidak-ada")),
+        ("catalog elemen plain option cites a fact", "ELEMEN", lambda r, a: _sub(r / "catalog/elemen.md", r"\| e-css-polos \| css \| CSS sendiri dengan token dari ux/SISTEM.md \| tanpa \| - \|", "| e-css-polos | css | CSS sendiri dengan token dari ux/SISTEM.md | tanpa | el-tw-play |")),
+        ("catalog elemen id prefix wrong", "ELEMEN", lambda r, a: _sub(r / "catalog/elemen.md", r"^\| e-ikon-lucide \|", "| e-css-lucide |")),
+        ("static app declares a runtime but has no API rows", "TAHAP", lambda r, a: (_static(a), _mod(a / S, "Kebutuhan", lambda t: (_row(t, "runtime").__setitem__(1, "ya"), _row(t, "runtime").__setitem__(2, "operator: kebutuhan lapisan ini disebut operator"))))),
+        ("README template missing", "REPO", lambda r, a: (r / "templates/README.md").unlink()),
         ("ux-depth invalid", "SET", lambda r, a: _sub(a / B, r"^ux-depth: rinci$", "ux-depth: sangat-rinci")),
         ("sub-workflow template missing", "REPO", lambda r, a: (r / "sub/ux/templates/SISTEM.md").unlink()),
         ("stray file in apps", "STRAY", lambda r, a: (r / "apps/catatan.txt").write_text("x", encoding="utf-8")),
@@ -2222,6 +2526,7 @@ def selftest():
         fails.append(("positive control (frontend-depth ringkas without frontend folder)", c8[:3]))
     r, a = fresh()
     _mod(a / "frontend/ARSITEKTUR.md", "Data", lambda t: t[0].__setitem__(2, "interval:60detik"))
+    _mod(a / "README.md", "Batasan dan estimasi", lambda t: (_row(t, "Permintaan Worker per hari").__setitem__(1, "4880"), _row(t, "Permintaan Worker per hari").__setitem__(3, "4.9%")))
     c9 = run_all(r)
     if c9:
         fails.append(("positive control (polling every 60 s within capacity)", c9[:3]))
@@ -2235,6 +2540,7 @@ def selftest():
     shutil.rmtree(a / "brief")
     _origins_to_operator(a)
     _mod(a / "ux/PENGGUNA.md", "Asal", lambda t: [x.__setitem__(1, "operator: operator menyebut butir ini secara langsung") for x in t])
+    _keb_plain(a)
     c11 = run_all(r)
     if c11:
         fails.append(("positive control (brief-depth ringkas without brief folder)", c11[:3]))
@@ -2243,6 +2549,31 @@ def selftest():
     c12 = [e for e in run_all(r) if e.startswith("[BEBAN]")]
     if c12:
         fails.append(("positive control (brief load checked against capacity stated in GB)", c12[:3]))
+    r, a = fresh()
+    _mod(a / "STACK.md", "Kapasitas", lambda t: t[0].__setitem__(1, "90000"))
+    _mod(a / "README.md", "Batasan dan estimasi", lambda t: (t[0].__setitem__(1, "90000"), t[0].__setitem__(3, "90.0%"), t[0].__setitem__(4, "ketat")))
+    _sub(a / "README.md", r"^Dengan enam pengguna,", "Permintaan Worker per hari ketat pada skenario ini. Dengan enam pengguna,")
+    c13 = run_all(r)
+    if c13:
+        fails.append(("positive control (tight margin disclosed in README)", c13[:3]))
+    r, a = fresh()
+    _sub(a / "BRIEF.md", r"^- elemen-ikon: lucide$", "- elemen-ikon: lucide\n- elemen-css: bulma")
+    _mod(a / "ux/SISTEM.md", "Elemen", lambda t: (_row(t, "css").__setitem__(1, "kustom:bulma"), _row(t, "css").__setitem__(2, "operator: operator memilih Bulma sendiri")))
+    c14 = run_all(r)
+    if c14:
+        fails.append(("positive control (operator names an element outside the catalog)", c14[:3]))
+    r, a = fresh()
+    _mod(a / "STACK.md", "Kapasitas", lambda t: t[0].__setitem__(1, "99999"))
+    _mod(a / "README.md", "Batasan dan estimasi", lambda t: (t[0].__setitem__(1, "99999"), t[0].__setitem__(3, "100.0%"), t[0].__setitem__(4, "ketat")))
+    _sub(a / "README.md", r"^Dengan enam pengguna,", "Permintaan Worker per hari ketat sekali. Dengan enam pengguna,")
+    c15 = [e for e in run_all(r) if e.startswith(("[KAPASITAS]", "[README]"))]
+    if c15:
+        fails.append(("positive control (peak at the limit is disclosed, not blocked)", c15[:3]))
+    r, a = fresh()
+    _static(a)
+    c16 = run_all(r)
+    if c16:
+        fails.append(("positive control (static app: frontend and ci-cd only)", c16[:3]))
     r, a = fresh()
     _mod(a / "CELAH.md", "Daftar", lambda t: t.clear())
     _sub(a / "CELAH.md", r"^## Daftar$", "Tidak ada celah\n\n## Daftar")
@@ -2267,7 +2598,7 @@ def selftest():
         print(f"SELFTEST MISS: {name} -> {info}")
     ctl = [f for f in fails if f[0].startswith(("positive", "app outside"))]
     missed = len(fails) - len(ctl)
-    print(f"selftest: {len(ms) - missed}/{len(ms)} mutations detected, {15 - len(ctl)}/15 controls pass")
+    print(f"selftest: {len(ms) - missed}/{len(ms)} mutations detected, {19 - len(ctl)}/19 controls pass")
     return not fails
 
 

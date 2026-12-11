@@ -20,6 +20,7 @@ Brief depth: ringkas | rinci (detailed brief sub-workflow: scope, success criter
 UX depth: ringkas | rinci (detailed UX sub-workflow)
 Backend depth: ringkas | rinci (detailed backend sub-workflow); page size cap (default 100)
 Frontend depth: ringkas | rinci (detailed frontend sub-workflow)
+UI element preferences (css, komponen, ikon, font, interaksi, grafik; optional, default is no library): [...]
 Must / must not: [...]
 Mode: checkpoint | auto
 Stop at: next decision point

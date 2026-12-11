@@ -28,11 +28,19 @@ Cost controls: `batas-keras` (service stops at the limit), `jeda-otomatis` (serv
 
 ## Capacity
 
-Row: `Metrik | Puncak | Batas | Satuan | Fakta`. `Puncak` is the estimated peak from the brief's load assumptions (state the arithmetic in `Alasan`); `Batas` must equal a number in the cited fact's `Nilai`. Required ratio `Batas / Puncak` is at least `headroom` (not enforced in `full`). Use the same unit and period in `Puncak` and `Batas`.
+Row: `Metrik | Puncak | Batas | Satuan | Fakta`. `Puncak` is the estimated peak from the brief's load assumptions (state the arithmetic in `Alasan`); `Batas` must equal a number in the cited fact's `Nilai`. `Puncak` above `Batas` is an error (not enforced in `full`). A ratio `Batas / Puncak` below `headroom` is allowed but is disclosed as `ketat` in the app's `README.md`. Use the same unit and period in `Puncak` and `Batas`.
 
 ## Stack selection
 
-Per layer (frontend, runtime, data, cache, storage, auth, queue, realtime, ci-cd, observabilitas): keep fixed choices; for open layers prefer the fewest components that meet the brief, native integrations, and fewer vendors. Compare at least two candidates for each open data or runtime layer in `Alasan` using verified facts only. Examples of providers in any file are illustrations, not a closed list.
+Per layer (frontend, runtime, data, cache, storage, auth, queue, realtime, ci-cd, observabilitas): keep fixed choices; `Kebutuhan` in `STACK.md` answers each layer `ya` or `tidak` first; a layer answered `tidak` gets no component, and one component is a complete stack when only one layer is needed. For open layers prefer the fewest components that meet the brief, native integrations, and fewer vendors. Compare at least two candidates for each open data or runtime layer in `Alasan` using verified facts only. Examples of providers in any file are illustrations, not a closed list.
+
+## UI elements
+
+[`catalog/elemen.md`](../catalog/elemen.md) lists options per category (css, komponen, ikon, font, interaksi, grafik). Each category has a no-dependency option, which is the default; a library is chosen only from an operator preference, an in-scope item, or a recorded gap, and its facts (delivery, license, maintenance status) are cited from official pages. The choice is written in `ux/SISTEM.md` Elemen and drives the design system tokens.
+
+## App README
+
+At A6 the app gets a `README.md` whose first section is "Batasan dan estimasi": a table with one row per Kapasitas metric (estimated peak, limit, share used, `aman` or `ketat`, what happens past the limit) and an "Estimasi kinerja" section. The numbers are computed from STACK and checked by `check.py`.
 
 ## UX as text
 

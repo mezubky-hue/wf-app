@@ -28,6 +28,11 @@
 | Komponen | Interaktif | Keadaan | Token | Target | Akses |
 |---|---|---|---|---|---|
 
+## Elemen
+<!-- One row per category: css, komponen, ikon, font, interaksi, grafik. Pilihan: an id from catalog/elemen.md, kustom:<name>, or tidak-perlu. Dasar: polos (only for a no-dependency option), operator: <words>, lingkup:L<n>, or celah:C<n>. Operator preferences in BRIEF (- elemen-<category>: name) must appear here. -->
+| Kategori | Pilihan | Dasar |
+|---|---|---|
+
 ## Interaksi
 | ID | Pemicu | Respons | Umpan balik | Gerak |
 |---|---|---|---|---|
